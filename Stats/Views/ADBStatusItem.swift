@@ -36,10 +36,17 @@ private final class ADBPanelView: NSVisualEffectView {
 }
 
 final class ADBStatusItem: NSObject {
+    private static let panelWidth: CGFloat = 440
+    private static let rowWidth: CGFloat = 408
+    private static let headerHeight: CGFloat = 48
+    private static let footerHeight: CGFloat = 52
+    private static let errorHeight: CGFloat = 28
+    private static let rowHeight: CGFloat = 33
+    private static let maxVisibleRows = 8
+
     private let popover = NSPopover()
     private let panel = ADBPanelView()
     private let rows = NSStackView()
-    private let emptyLabel = ADBLabel()
     private let errorLabel = ADBLabel()
     private var item: NSStatusItem?
     private var button: NSStatusBarButton?
@@ -48,6 +55,9 @@ final class ADBStatusItem: NSObject {
     private var closeWorkItem: DispatchWorkItem?
     private var renderedDevices: [ADBDevice]?
     private var renderedError: ADBClientError?
+    private var listHeightConstraint: NSLayoutConstraint?
+    private lazy var idleIcon = NSImage(systemSymbolName: "cable.connector", accessibilityDescription: adbString("ADB monitoring"))
+    private lazy var activeIcon = self.idleIcon?.withSymbolConfiguration(NSImage.SymbolConfiguration(paletteColors: [.systemGreen]))
 
     override init() {
         super.init()
@@ -62,8 +72,8 @@ final class ADBStatusItem: NSObject {
             guard let self = self, self.monitor === monitor else { return }
             self.render(state)
         }
-        self.render(monitor.state)
         self.installStatusItem()
+        self.render(monitor.state)
         monitor.start()
     }
 
@@ -76,6 +86,8 @@ final class ADBStatusItem: NSObject {
         self.popover.performClose(nil)
         self.renderedDevices = nil
         self.renderedError = nil
+        self.errorLabel.isHidden = true
+        self.errorLabel.stringValue = ""
         self.buttonTrackingArea.map { self.button?.removeTrackingArea($0) }
         self.buttonTrackingArea = nil
         self.panel.removeHoverTracking()
@@ -89,7 +101,7 @@ final class ADBStatusItem: NSObject {
     private func installStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         let button = item.button!
-        button.image = NSImage(systemSymbolName: "cable.connector", accessibilityDescription: adbString("ADB monitoring"))
+        button.image = self.idleIcon
         button.imagePosition = .imageLeading
         button.imageScaling = .scaleProportionallyDown
         button.font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
@@ -120,10 +132,9 @@ final class ADBStatusItem: NSObject {
         self.panel.state = .active
         self.panel.wantsLayer = true
         self.panel.layer?.cornerRadius = 10
-        self.panel.frame = NSRect(x: 0, y: 0, width: 440, height: 360)
+        self.panel.frame = NSRect(x: 0, y: 0, width: Self.panelWidth, height: Self.headerHeight + Self.rowHeight + Self.footerHeight)
         NSLayoutConstraint.activate([
-            self.panel.widthAnchor.constraint(equalToConstant: 440),
-            self.panel.heightAnchor.constraint(equalToConstant: 360)
+            self.panel.widthAnchor.constraint(equalToConstant: Self.panelWidth)
         ])
         self.panel.onEnter = { [weak self] in self?.cancelClose() }
         self.panel.onExit = { [weak self] in self?.scheduleClose() }
@@ -141,9 +152,6 @@ final class ADBStatusItem: NSObject {
         refresh.controlSize = .small
         header.addArrangedSubview(refresh)
 
-        self.emptyLabel.stringValue = adbString("No ADB devices")
-        self.emptyLabel.alignment = .center
-        self.emptyLabel.textColor = .secondaryLabelColor
         self.rows.orientation = .vertical
         self.rows.spacing = 0
         self.rows.alignment = .leading
@@ -161,8 +169,8 @@ final class ADBStatusItem: NSObject {
 
         self.errorLabel.font = NSFont.systemFont(ofSize: 11)
         self.errorLabel.textColor = .systemOrange
-        self.errorLabel.maximumNumberOfLines = 3
-        self.errorLabel.lineBreakMode = .byWordWrapping
+        self.errorLabel.maximumNumberOfLines = 1
+        self.errorLabel.lineBreakMode = .byTruncatingTail
         self.errorLabel.isHidden = true
 
         let footer = NSStackView()
@@ -177,15 +185,16 @@ final class ADBStatusItem: NSObject {
         let content = NSStackView()
         content.orientation = .vertical
         content.alignment = .leading
-        content.spacing = 10
-        content.edgeInsets = NSEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
+        content.spacing = 0
+        content.edgeInsets = NSEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
         content.addArrangedSubview(header)
         content.addArrangedSubview(self.errorLabel)
         content.addArrangedSubview(scroll)
-        content.addArrangedSubview(self.emptyLabel)
         content.addArrangedSubview(footer)
         self.panel.addSubview(content)
         content.translatesAutoresizingMaskIntoConstraints = false
+        let listHeight = scroll.heightAnchor.constraint(equalToConstant: Self.rowHeight)
+        self.listHeightConstraint = listHeight
         NSLayoutConstraint.activate([
             content.leadingAnchor.constraint(equalTo: self.panel.leadingAnchor),
             content.trailingAnchor.constraint(equalTo: self.panel.trailingAnchor),
@@ -193,24 +202,24 @@ final class ADBStatusItem: NSObject {
             content.bottomAnchor.constraint(equalTo: self.panel.bottomAnchor),
             scroll.widthAnchor.constraint(equalTo: content.widthAnchor, constant: -32),
             header.widthAnchor.constraint(equalTo: scroll.widthAnchor),
+            header.heightAnchor.constraint(equalToConstant: Self.headerHeight),
             self.errorLabel.widthAnchor.constraint(equalTo: scroll.widthAnchor),
-            self.emptyLabel.widthAnchor.constraint(equalTo: scroll.widthAnchor),
+            self.errorLabel.heightAnchor.constraint(equalToConstant: Self.errorHeight),
             footer.widthAnchor.constraint(equalTo: scroll.widthAnchor),
+            footer.heightAnchor.constraint(equalToConstant: Self.footerHeight),
             document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
             document.heightAnchor.constraint(equalTo: self.rows.heightAnchor),
             self.rows.leadingAnchor.constraint(equalTo: document.leadingAnchor),
             self.rows.trailingAnchor.constraint(equalTo: document.trailingAnchor),
             self.rows.topAnchor.constraint(equalTo: document.topAnchor),
             self.rows.bottomAnchor.constraint(lessThanOrEqualTo: document.bottomAnchor),
-            scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 80)
+            listHeight
         ])
-        scroll.setContentHuggingPriority(.defaultLow, for: .vertical)
-        scroll.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
 
         let controller = NSViewController()
         controller.view = self.panel
         self.popover.contentViewController = controller
-        self.popover.contentSize = NSSize(width: 440, height: 360)
+        self.popover.contentSize = NSSize(width: Self.panelWidth, height: Self.headerHeight + Self.rowHeight + Self.footerHeight)
         self.popover.behavior = .applicationDefined
         self.popover.animates = false
     }
@@ -218,15 +227,28 @@ final class ADBStatusItem: NSObject {
     private func render(_ state: ADBMonitorState) {
         self.button?.title = " \(state.onlineCount)"
         self.button?.toolTip = "\(adbString("ADB devices")): \(state.onlineCount)"
+        self.button?.image = state.devices.isEmpty ? self.idleIcon : self.activeIcon
         self.updateError(state.error)
+        self.updateSize(state)
 
         guard self.renderedDevices != state.devices else { return }
         self.renderedDevices = state.devices
         self.rows.arrangedSubviews.forEach { self.rows.removeArrangedSubview($0); $0.removeFromSuperview() }
-        for device in state.devices {
-            self.rows.addArrangedSubview(self.deviceRow(device))
+        if state.devices.isEmpty {
+            self.rows.addArrangedSubview(self.emptyRow())
+        } else {
+            for device in state.devices {
+                self.rows.addArrangedSubview(self.deviceRow(device))
+            }
         }
-        self.emptyLabel.isHidden = !state.devices.isEmpty
+    }
+
+    private func updateSize(_ state: ADBMonitorState) {
+        let visibleRows = min(max(state.devices.count, 1), Self.maxVisibleRows)
+        let listHeight = CGFloat(visibleRows) * Self.rowHeight
+        self.listHeightConstraint?.constant = listHeight
+        let errorHeight = state.error == nil ? 0 : Self.errorHeight
+        self.popover.contentSize = NSSize(width: Self.panelWidth, height: Self.headerHeight + errorHeight + listHeight + Self.footerHeight)
     }
 
     private func updateError(_ error: ADBClientError?) {
@@ -234,11 +256,6 @@ final class ADBStatusItem: NSObject {
         self.renderedError = error
         self.errorLabel.isHidden = error == nil
         self.errorLabel.stringValue = error.map(self.errorText) ?? ""
-        if case .executableNotFound? = error {
-            self.emptyLabel.stringValue = adbString("No ADB devices")
-        } else if self.renderedDevices?.isEmpty == true {
-            self.emptyLabel.stringValue = adbString("No ADB devices")
-        }
     }
 
     private func errorText(_ error: ADBClientError) -> String {
@@ -255,11 +272,7 @@ final class ADBStatusItem: NSObject {
     }
 
     private func deviceRow(_ device: ADBDevice) -> NSView {
-        let row = NSStackView()
-        row.orientation = .horizontal
-        row.spacing = 10
-        row.edgeInsets = NSEdgeInsets(top: 4, left: 0, bottom: 4, right: 0)
-
+        let row = self.makeRow()
         let serial = ADBLabel()
         serial.stringValue = device.serial
         serial.font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
@@ -288,8 +301,34 @@ final class ADBStatusItem: NSObject {
         serial.toolTip = device.serial
         model.toolTip = device.model ?? adbString("Unknown model")
         state.toolTip = self.stateText(device)
-        row.widthAnchor.constraint(equalToConstant: 408).isActive = true
-        row.heightAnchor.constraint(equalToConstant: 24).isActive = true
+        return row
+    }
+
+    private func emptyRow() -> NSView {
+        let row = self.makeRow()
+        let empty = ADBLabel()
+        empty.stringValue = adbString("No ADB devices")
+        empty.textColor = .secondaryLabelColor
+        row.addArrangedSubview(empty)
+        return row
+    }
+
+    private func makeRow() -> NSStackView {
+        let row = NSStackView()
+        row.orientation = .horizontal
+        row.spacing = 10
+        let separator = NSBox()
+        separator.boxType = .separator
+        separator.translatesAutoresizingMaskIntoConstraints = false
+        row.addSubview(separator)
+        NSLayoutConstraint.activate([
+            row.widthAnchor.constraint(equalToConstant: Self.rowWidth),
+            row.heightAnchor.constraint(equalToConstant: Self.rowHeight),
+            separator.leadingAnchor.constraint(equalTo: row.leadingAnchor),
+            separator.trailingAnchor.constraint(equalTo: row.trailingAnchor),
+            separator.bottomAnchor.constraint(equalTo: row.bottomAnchor),
+            separator.heightAnchor.constraint(equalToConstant: 1)
+        ])
         return row
     }
 
