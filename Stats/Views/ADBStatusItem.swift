@@ -197,7 +197,6 @@ final class ADBStatusItem: NSObject {
             self.emptyLabel.widthAnchor.constraint(equalTo: scroll.widthAnchor),
             footer.widthAnchor.constraint(equalTo: scroll.widthAnchor),
             document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
-            document.heightAnchor.constraint(greaterThanOrEqualTo: scroll.contentView.heightAnchor),
             document.heightAnchor.constraint(equalTo: self.rows.heightAnchor),
             self.rows.leadingAnchor.constraint(equalTo: document.leadingAnchor),
             self.rows.trailingAnchor.constraint(equalTo: document.trailingAnchor),
