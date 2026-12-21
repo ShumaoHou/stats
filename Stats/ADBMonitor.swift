@@ -126,17 +126,21 @@ public final class ADBMonitor: @unchecked Sendable {
         let generation = self.generation
         let id = UUID()
         modelTasks[serial] = id
-        runner.run(id: id, executable: executable, arguments: ["-s", serial, "shell", "getprop", "ro.product.model"], timeout: timeout) { [weak self] result in
-            guard let self = self, self.snapshot.isRunning, generation == self.generation else { return }
-            self.modelTasks[serial] = nil
-            if case .failure(ADBClientError.cancelled) = result { return }
-            guard let index = self.snapshot.devices.firstIndex(where: { $0.serial == serial && $0.isOnline }) else { return }
-            self.resolvedSerials.insert(serial)
-            if case .success(let output) = result {
-                let model = output.split(whereSeparator: \.isNewline).first.map(String.init)
-                let updated = self.snapshot.devices[index].resolving(model)
-                self.snapshot = ADBMonitorState(isRunning: true, devices: self.snapshot.devices.replacing(at: index, with: updated), error: self.snapshot.error)
-                self.publish()
+        queue.async { [weak self] in
+            guard let self = self, self.snapshot.isRunning, generation == self.generation,
+                  self.modelTasks[serial] == id else { return }
+            self.runner.run(id: id, executable: executable, arguments: ["-s", serial, "shell", "getprop", "ro.product.model"], timeout: self.timeout) { [weak self] result in
+                guard let self = self, self.snapshot.isRunning, generation == self.generation else { return }
+                self.modelTasks[serial] = nil
+                if case .failure(ADBClientError.cancelled) = result { return }
+                guard let index = self.snapshot.devices.firstIndex(where: { $0.serial == serial && $0.isOnline }) else { return }
+                self.resolvedSerials.insert(serial)
+                if case .success(let output) = result {
+                    let model = output.split(whereSeparator: \.isNewline).first.map(String.init)
+                    let updated = self.snapshot.devices[index].resolving(model)
+                    self.snapshot = ADBMonitorState(isRunning: true, devices: self.snapshot.devices.replacing(at: index, with: updated), error: self.snapshot.error)
+                    self.publish()
+                }
             }
         }
     }
@@ -151,10 +155,12 @@ public final class ADBMonitor: @unchecked Sendable {
     private func publish() {
         let state = snapshot
         let generation = self.generation
-        queue.async { [weak self] in
-            guard let self = self, generation == self.generation, self.snapshot == state,
-                  let callback = self.stateChange else { return }
-            DispatchQueue.main.async { callback(state) }
+        DispatchQueue.main.async { [weak self] in
+            let callback: ((ADBMonitorState) -> Void)? = self?.queue.sync {
+                guard let self = self, generation == self.generation, self.snapshot == state else { return nil }
+                return self.stateChange
+            }
+            callback?(state)
         }
     }
 }

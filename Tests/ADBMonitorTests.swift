@@ -121,6 +121,7 @@ private struct ADBMonitorTests {
         try testGetPropFailureFallback()
         try testReleaseAfterStop()
         try testCancelOfflineModel()
+        try testQueuedNotificationAfterStop()
         print("\(checks - failures)/\(checks) checks passed")
         if failures != 0 { exit(1) }
     }
@@ -342,6 +343,29 @@ private struct ADBMonitorTests {
         check(waitUntil(2) { monitor.state.devices.first?.model == "Fresh" }, "reconnect after model cancellation resolves again")
         check(adb.calls.filter { $0.contains("getprop") }.count == 2, "canceled offline model is reread")
         monitor.stop()
+    }
+
+    static func testQueuedNotificationAfterStop() throws {
+        let adb = try TestADB()
+        try adb.text("devices", "QUEUED device model:Backup\n")
+        try adb.text("model-delay", "0.2")
+        let monitor = ADBMonitor(executable: adb.executable.path, refreshInterval: 60)
+        var stopped = false
+        var stale = 0
+        monitor.onChange = { state in
+            if stopped && state.isRunning { stale += 1 }
+        }
+        monitor.start()
+        // Keep the main thread busy so notifications queue behind this block.
+        let deadline = Date().addingTimeInterval(2)
+        while monitor.state.devices.isEmpty && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        check(monitor.state.devices.first?.serial == "QUEUED", "queued notification fixture has device")
+        monitor.stop()
+        stopped = true
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        check(stale == 0, "queued online snapshots not delivered after stop")
     }
 
     static func testModelDoesNotBlockList() throws {
