@@ -52,6 +52,28 @@ Stats is an application that allows you to monitor your macOS system.
  - Sensors information (Temperature/Voltage/Power)
  - Bluetooth devices
  - Multiple time zone clock
+ - ADB device monitoring (source-build feature; see below)
+
+## ADB device monitoring (source-build feature)
+This feature exists only in this source branch; it is **not included in upstream release downloads**. Build it from the current source to use it.
+
+Install Android `platform-tools` and make `adb` available. Stats searches an explicit `ADB_PATH` (the full path to the executable), then `PATH`, then `/opt/homebrew/bin/adb`, `/usr/local/bin/adb`, and finally `~/Library/Android/sdk/platform-tools/adb`.
+
+Open **Stats Settings → ADB monitoring** and turn the switch on. Its preference key is `adbMonitoring`, and it defaults to off. The switch adds a cable-icon menu bar item showing the online device count. Hover over the item to open **ADB devices**; the panel provides **Refresh** and **Settings** buttons, and clicking the menu bar item also refreshes it. The list shows serial, model (or **Unknown model**), and state (**Online**, **Offline**, **Unauthorized**, or the original ADB state text).
+
+Only devices whose ADB state is `device` count as online; `offline`, `unauthorized`, and other states do not. Stats refreshes immediately after start and every 2 seconds, skipping a refresh if one is already in flight. Device models are read once per online connection, with the `model:` field from `adb devices -l` as a fallback. Failed or timed-out refreshes retain the last successful list and show an error; a missing `adb` is reported separately.
+
+Turning the switch off removes the menu bar item and cancels in-flight commands. **Pause the Stats** in Settings also removes it while paused, even if the switch remains on; **Resume the Stats** restarts monitoring. No physical device is required to build or run the monitor tests.
+
+Build a local unsigned Release app with Xcode:
+```bash
+xcodebuild -project Stats.xcodeproj -scheme Stats -configuration Release -derivedDataPath build -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
+```
+
+Run the actual `ADBMonitorTests.swift` with the system Swift compiler (no app or device required):
+```bash
+swiftc Stats/ADBClient.swift Stats/ADBMonitor.swift Tests/ADBMonitorTests.swift -o /tmp/ADBMonitorTests && /tmp/ADBMonitorTests
+```
 
 ## FAQs
 
