@@ -341,6 +341,9 @@ extension AppDelegate {
     
     internal func icon() {
         if self.pauseState {
+            if let item = self.menuBarItem {
+                NSStatusBar.system.removeStatusItem(item)
+            }
             self.menuBarItem = NSStatusBar.system.statusItem(withLength: AppIcon.size.width)
             DispatchQueue.main.async(execute: {
                 self.menuBarItem?.autosaveName = "Stats"

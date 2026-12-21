@@ -19,7 +19,7 @@ private final class ADBPanelView: NSVisualEffectView {
         if let trackingArea = self.trackingArea {
             self.removeTrackingArea(trackingArea)
         }
-        let area = NSTrackingArea(rect: self.bounds, options: [.activeAlways, .mouseEnteredAndExited], owner: self)
+        let area = NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeAlways, .mouseEnteredAndExited], owner: self)
         self.trackingArea = area
         self.addTrackingArea(area)
     }
@@ -31,8 +31,8 @@ private final class ADBPanelView: NSVisualEffectView {
         }
     }
 
-    override func mouseEntered(with event: NSEvent) { self.onEnter?() }
-    override func mouseExited(with event: NSEvent) { self.onExit?() }
+    @objc override func mouseEntered(with event: NSEvent) { self.onEnter?() }
+    @objc override func mouseExited(with event: NSEvent) { self.onExit?() }
 }
 
 final class ADBStatusItem: NSObject {
@@ -97,7 +97,7 @@ final class ADBStatusItem: NSObject {
         button.toolTip = adbString("ADB monitoring")
         button.setButtonType(.momentaryChange)
         button.target = self
-        button.action = #selector(self.togglePopover)
+        button.action = #selector(self.refresh)
         self.item = item
         self.button = button
         self.installButtonTracking()
@@ -106,13 +106,13 @@ final class ADBStatusItem: NSObject {
     private func installButtonTracking() {
         guard let button = self.button else { return }
         self.buttonTrackingArea.map { button.removeTrackingArea($0) }
-        let area = NSTrackingArea(rect: button.bounds, options: [.activeAlways, .mouseEnteredAndExited], owner: self)
+        let area = NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeAlways, .mouseEnteredAndExited], owner: self)
         self.buttonTrackingArea = area
         button.addTrackingArea(area)
     }
 
-    func mouseEntered(with event: NSEvent) { self.showPopover() }
-    func mouseExited(with event: NSEvent) { self.scheduleClose() }
+    @objc(mouseEntered:) func mouseEntered(with event: NSEvent) { self.showPopover() }
+    @objc(mouseExited:) func mouseExited(with event: NSEvent) { self.scheduleClose() }
 
     private func configurePanel() {
         self.panel.material = .popover
@@ -212,14 +212,12 @@ final class ADBStatusItem: NSObject {
         controller.view = self.panel
         self.popover.contentViewController = controller
         self.popover.contentSize = NSSize(width: 440, height: 360)
-        self.popover.behavior = .transient
+        self.popover.behavior = .applicationDefined
         self.popover.animates = false
     }
 
     private func render(_ state: ADBMonitorState) {
         self.button?.title = " \(state.onlineCount)"
-        self.installButtonTracking()
-        DispatchQueue.main.async { [weak self] in self?.installButtonTracking() }
         self.button?.toolTip = "\(adbString("ADB devices")): \(state.onlineCount)"
         self.updateError(state.error)
 
@@ -291,7 +289,7 @@ final class ADBStatusItem: NSObject {
         serial.toolTip = device.serial
         model.toolTip = device.model ?? adbString("Unknown model")
         state.toolTip = self.stateText(device)
-        row.widthAnchor.constraint(equalTo: self.rows.widthAnchor).isActive = true
+        row.widthAnchor.constraint(equalToConstant: 408).isActive = true
         row.heightAnchor.constraint(equalToConstant: 24).isActive = true
         return row
     }
@@ -310,14 +308,6 @@ final class ADBStatusItem: NSObject {
         guard let button = self.button, self.popover.isShown == false else { return }
         self.popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         self.panel.updateTrackingAreas()
-    }
-
-    @objc private func togglePopover() {
-        if self.popover.isShown {
-            self.popover.performClose(nil)
-        } else {
-            self.showPopover()
-        }
     }
 
     private func scheduleClose() {
