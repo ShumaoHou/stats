@@ -57,7 +57,7 @@ public enum ADBDeviceParser {
             guard parts.count >= 2, !String(parts[0]).hasSuffix(":") else { continue }
             let stateText = parts.count >= 3 && parts[1] == "no" && parts[2] == "permissions" ? "no permissions" : String(parts[1])
             guard let state = ADBDevice.State(rawValue: stateText) else { continue }
-            let details = parts.dropFirst(stateText == "no permissions" ? 4 : 2)
+            let details = parts.dropFirst(stateText == "no permissions" ? 3 : 2)
             let fallback = details.first { $0.hasPrefix("model:") }.map { String($0.dropFirst(6)) }
             let device = ADBDevice(serial: String(parts[0]), state: state, fallbackModel: fallback, resolvedModel: nil)
             if let existing = devices[device.serial] {
@@ -194,10 +194,11 @@ private final class CommandExecution: @unchecked Sendable {
             }
         }
 
-        let source = DispatchSource.makeReadSource(fileDescriptor: output.fileHandleForReading.fileDescriptor, queue: queue)
+        let reader = output.fileHandleForReading
+        let source = DispatchSource.makeReadSource(fileDescriptor: reader.fileDescriptor, queue: queue)
         source.setEventHandler { [weak self] in
             guard let self = self, !self.finished else { return }
-            let chunk = self.output.fileHandleForReading.availableData
+            let chunk = reader.availableData
             if chunk.isEmpty {
                 self.outputFinished = true
                 source.cancel()
@@ -207,6 +208,7 @@ private final class CommandExecution: @unchecked Sendable {
             }
         }
         readSource = source
+        source.setCancelHandler { try? reader.close() }
         source.resume()
 
         let timer = DispatchSource.makeTimerSource(queue: queue)
@@ -244,7 +246,6 @@ private final class CommandExecution: @unchecked Sendable {
         if terminate && process.isRunning {
             kill(process.processIdentifier, SIGKILL)
         }
-        try? output.fileHandleForReading.close()
         try? output.fileHandleForWriting.close()
         completion(result)
     }

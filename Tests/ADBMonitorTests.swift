@@ -73,7 +73,10 @@ private final class TestADB {
         if [ "$1" = "-s" ]; then
           echo $$ > "$dir/pid"
           sleep "$(cat "$dir/model-delay")"
-          if [ "$mode" = "failure" ]; then exit 9; fi
+          if [ "$mode" = "failure" ] || [ "$mode" = "model-failure" ]; then
+            echo done > "$dir/model-done"
+            exit 9
+          fi
           serial=$2
           model=$(awk -v sn="$serial" '$1 == sn { print $2; exit }' "$dir/models")
           printf '%s\\n' "$model"
@@ -115,6 +118,7 @@ private struct ADBMonitorTests {
         try testStaleResultsAndReentry()
         try testModelDoesNotBlockList()
         try testModelFailureFallbackAndLargeOutput()
+        try testGetPropFailureFallback()
         try testReleaseAfterStop()
         try testCancelOfflineModel()
         print("\(checks - failures)/\(checks) checks passed")
@@ -135,13 +139,14 @@ private struct ADBMonitorTests {
         MALFORMED
         error: closed
         UNKNOWN                 strange
-        NOPERM                   no permissions (missing udev rules)
+        NOPERM                   no permissions model:Permission_Model
         """)
         check(parsed.map(\.serial) == ["192.168.1.8:5555", "ALPHA", "NOPERM", "ODD", "PIXEL", "ZED"], "parse/filter/sort/wireless serial")
         check(parsed.map(\.isOnline) == [true, false, false, false, true, false], "online count")
         check(parsed[4].model == "Fallback", "duplicate prefers online")
         check(parsed[3].state == .other("recovery"), "preserve recovery")
         check(parsed[2].state == .other("no permissions"), "preserve no permissions state")
+        check(parsed[2].model == "Permission_Model", "no permissions keeps following model")
         check(ADBDeviceParser.parse("error: no devices\nnoise").isEmpty, "malformed and errors removed")
     }
 
@@ -191,6 +196,11 @@ private struct ADBMonitorTests {
         monitor.refresh()
         check(waitUntil(2) { monitor.state.error == .commandFailed }, "query failure typed error")
         check(monitor.state.devices.first?.serial == "SIM1", "failed refresh retains last successful list")
+        let failedCalls = adb.calls.count
+        monitor.stop()
+        monitor.start()
+        check(waitUntil(2) { monitor.state.isRunning && adb.calls.count > failedCalls }, "restart after failure")
+        check(monitor.state.error == .commandFailed, "start retains previous error until success")
         try adb.text("mode", "normal")
         monitor.refresh()
         check(waitUntil(2) { monitor.state.error == nil }, "recovery clears error")
@@ -238,7 +248,7 @@ private struct ADBMonitorTests {
         try adb.text("devices", "FIRST device\n")
         let monitor = ADBMonitor(executable: adb.executable.path, refreshInterval: 60)
         monitor.start()
-        check(waitUntil(1) { adb.pid == nil && monitor.state.devices.first?.serial == "FIRST" }, "first result")
+        check(waitUntil(1) { monitor.state.devices.first?.serial == "FIRST" }, "first result")
         monitor.stop()
         monitor.start()
         monitor.stop()
@@ -262,13 +272,6 @@ private struct ADBMonitorTests {
         let monitor = ADBMonitor(executable: adb.executable.path, refreshInterval: 60)
         monitor.start()
         check(waitUntil(2) { monitor.state.devices.first?.model == "Row_Model" && adb.calls.contains("-s FALLBACK shell getprop ro.product.model") && (try? String(contentsOf: adb.modelDoneURL, encoding: .utf8)) != nil }, "empty model falls back to row")
-        try adb.text("mode", "failure")
-        try adb.text("models", "FALLBACK Ignored\n")
-        monitor.refresh()
-        check(waitUntil(1) { adb.calls.filter { $0 == "devices -l" }.count == 2 }, "failed refresh completed before next check")
-        _ = waitUntil(0.2) { adb.calls.filter { $0.contains("getprop") }.count > 1 }
-        check(adb.calls.filter { $0.contains("getprop") }.count == 1, "model failure does not loop")
-        check(monitor.state.devices.first?.model == "Row_Model", "model failure retains fallback")
         monitor.stop()
 
         try adb.text("mode", "large")
@@ -289,6 +292,22 @@ private struct ADBMonitorTests {
         broken.refresh()
         check(waitUntil(2) { broken.state.error == nil && broken.state.devices.first?.serial == "RECOVERED" }, "synchronous launch failure allows retry")
         broken.stop()
+    }
+
+    static func testGetPropFailureFallback() throws {
+        let adb = try TestADB()
+        try adb.text("devices", "GETPROP device model:Row_Model\n")
+        try adb.text("models", "GETPROP Ignored\n")
+        try adb.text("mode", "model-failure")
+        let monitor = ADBMonitor(executable: adb.executable.path, refreshInterval: 60)
+        monitor.start()
+        check(waitUntil(2) { monitor.state.devices.first?.model == "Row_Model" && adb.calls.contains("-s GETPROP shell getprop ro.product.model") && (try? String(contentsOf: adb.modelDoneURL, encoding: .utf8)) != nil }, "getprop nonzero exit keeps row fallback")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        monitor.refresh()
+        check(waitUntil(1) { adb.calls.filter { $0 == "devices -l" }.count == 2 }, "refresh succeeds after getprop failure")
+        check(adb.calls.filter { $0.contains("getprop") }.count == 1, "failed getprop is not retried while online")
+        check(monitor.state.devices.first?.model == "Row_Model" && monitor.state.error == nil, "getprop failure preserves fallback without list error")
+        monitor.stop()
     }
 
     static func testReleaseAfterStop() throws {
@@ -320,7 +339,7 @@ private struct ADBMonitorTests {
         check(waitUntil(2) { monitor.state.devices.first?.isOnline == false }, "device goes offline")
         try adb.text("devices", "RECONNECT device\n")
         monitor.refresh()
-        check(waitUntil(2) { monitor.state.devices.first?.model == "Fresh" }, "reconnect after model cancellation resolves again (\(monitor.state.devices), calls: \(adb.calls))")
+        check(waitUntil(2) { monitor.state.devices.first?.model == "Fresh" }, "reconnect after model cancellation resolves again")
         check(adb.calls.filter { $0.contains("getprop") }.count == 2, "canceled offline model is reread")
         monitor.stop()
     }

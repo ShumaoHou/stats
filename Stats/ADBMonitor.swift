@@ -50,7 +50,7 @@ public final class ADBMonitor: @unchecked Sendable {
     public func start() {
         queue.async { [weak self] in
             guard let self = self, !self.snapshot.isRunning else { return }
-            self.snapshot = ADBMonitorState(isRunning: true, devices: self.snapshot.devices, error: nil)
+            self.snapshot = ADBMonitorState(isRunning: true, devices: self.snapshot.devices, error: self.snapshot.error)
             self.publish()
             self.refresh()
             let timer = DispatchSource.makeTimerSource(queue: self.queue)
@@ -114,10 +114,10 @@ public final class ADBMonitor: @unchecked Sendable {
         }
         let changed = merged != snapshot.devices
         snapshot = ADBMonitorState(isRunning: true, devices: merged, error: snapshot.error)
+        if changed { publish() }
         for device in merged where device.isOnline && !resolvedSerials.contains(device.serial) && modelTasks[device.serial] == nil {
             resolveModel(device)
         }
-        if changed { publish() }
     }
 
     private func resolveModel(_ device: ADBDevice) {
@@ -151,12 +151,10 @@ public final class ADBMonitor: @unchecked Sendable {
     private func publish() {
         let state = snapshot
         let generation = self.generation
-        DispatchQueue.main.async { [weak self] in
-            let callback: ((ADBMonitorState) -> Void)? = self?.queue.sync {
-                guard let self = self, generation == self.generation, self.snapshot == state else { return nil }
-                return self.stateChange
-            }
-            callback?(state)
+        queue.async { [weak self] in
+            guard let self = self, generation == self.generation, self.snapshot == state,
+                  let callback = self.stateChange else { return }
+            DispatchQueue.main.async { callback(state) }
         }
     }
 }
