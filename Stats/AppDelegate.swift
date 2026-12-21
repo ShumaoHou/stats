@@ -44,6 +44,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     internal var supportWindow: SupportWindow?
     
     internal var menuBarItem: NSStatusItem? = nil
+    private var adbStatusItem: ADBStatusItem?
     internal var combinedView: CombinedView = CombinedView()
     internal var modulesMounted: Bool = false
     
@@ -85,10 +86,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         self.icon()
         
         NotificationCenter.default.addObserver(self, selector: #selector(listenForAppPause), name: .pause, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(self.handleADBMonitoringChanged), name: .adbMonitoringChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(handleToggleSettings), name: .toggleSettings, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(handleRemoteAuthenticated), name: .remoteAuthenticated, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(handleRemoteUpdate), name: .remoteUpdate, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(handlePopupVisibility), name: .popupVisibilityChanged, object: nil)
+        self.updateADBMonitoring()
+        self.icon()
         
         NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
             self?.handleKeyEvent(event)
@@ -119,6 +123,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     }
 
     func applicationWillTerminate(_ aNotification: Notification) {
+        self.adbStatusItem?.stop()
         QuickActionsManager.shared.cleanup()
         modules.forEach{ $0.terminate() }
         SystemStats.shared.terminate()
@@ -150,6 +155,20 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         self.ensureSettingsWindow().open(module: module)
     }
     
+    @objc private func handleADBMonitoringChanged(_ notification: Notification) {
+        self.updateADBMonitoring()
+        self.icon()
+    }
+
+    internal func updateADBMonitoring() {
+        guard self.adbMonitoringEnabled && !self.pauseState else {
+            self.adbStatusItem?.stop()
+            return
+        }
+        if self.adbStatusItem == nil { self.adbStatusItem = ADBStatusItem() }
+        self.adbStatusItem?.start()
+    }
+
     @objc private func handleRemoteAuthenticated() {
         DispatchQueue.main.async {
             self.checkIfShouldShowSupportWindow()
@@ -169,8 +188,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         }
     }
     
+    internal var adbMonitoringEnabled: Bool {
+        Store.shared.bool(key: "adbMonitoring", defaultValue: false)
+    }
+
     private func showSettingsIfNoActiveWidgets() {
-        if self.pauseState { return }
+        if self.pauseState || self.adbMonitoringEnabled { return }
         let hasActive = modules.contains(where: { $0.enabled != false && $0.available != false && !$0.menuBar.widgets.filter({ $0.isActive }).isEmpty })
         if hasActive { return }
         self.ensureSettingsWindow().setIsVisible(true)

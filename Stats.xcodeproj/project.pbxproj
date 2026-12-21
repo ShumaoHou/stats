@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D4B000000000000000000001 /* ADBClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B000000000000000000002 /* ADBClient.swift */; };
+		D4B000000000000000000003 /* ADBMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B000000000000000000004 /* ADBMonitor.swift */; };
+		D4B000000000000000000005 /* ADBStatusItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B000000000000000000006 /* ADBStatusItem.swift */; };
+		D4B000000000000000000008 /* ADB.strings in Resources */ = {isa = PBXBuildFile; fileRef = D4B000000000000000000009 /* ADB.strings */; };
 		4A05F9BD83C04F70BFFF7F37 /* Kit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 369463B2B7EA4AF0A895A9B6 /* Kit.swift */; };
 		FA0100022CE0000100000001 /* QuickActionItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0100012CE0000100000001 /* QuickActionItem.swift */; };
 		FA0100042CE0000100000002 /* QuickActionsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0100032CE0000100000002 /* QuickActionsManager.swift */; };
@@ -754,6 +758,12 @@
 		9A998CD722A199920087ADE7 /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = System/Library/Frameworks/Cocoa.framework; sourceTree = SDKROOT; };
 		9A998CD922A199970087ADE7 /* ServiceManagement.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ServiceManagement.framework; path = System/Library/Frameworks/ServiceManagement.framework; sourceTree = SDKROOT; };
 		9A9B25BC24F7DE2B00C3CCE6 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		D4B000000000000000000002 /* ADBClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ADBClient.swift; sourceTree = "<group>"; };
+		D4B000000000000000000004 /* ADBMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ADBMonitor.swift; sourceTree = "<group>"; };
+		D4B000000000000000000006 /* ADBStatusItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ADBStatusItem.swift; sourceTree = "<group>"; };
+		D4B000000000000000000010 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/ADB.strings; sourceTree = "<group>"; };
+		D4B000000000000000000011 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = zh-Hans; path = zh-Hans.lproj/ADB.strings; sourceTree = "<group>"; };
+		D4B000000000000000000012 /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = zh-Hant; path = zh-Hant.lproj/ADB.strings; sourceTree = "<group>"; };
 		9A9B8C9C27149A3700218374 /* Tachometer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tachometer.swift; sourceTree = "<group>"; };
 		9A9EA9442476D34500E3B883 /* Update.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Update.swift; sourceTree = "<group>"; };
 		9A9FAD35281535AA003362CB /* id */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = id; path = id.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -1109,6 +1119,8 @@
 				9A81C74A24499C4B00825D92 /* Views */,
 				9A5B1CB3229E72A7008B9D3C /* Supporting Files */,
 				9AABEB79243FD26200668CB0 /* AppDelegate.swift */,
+				D4B000000000000000000002 /* ADBClient.swift */,
+				D4B000000000000000000004 /* ADBMonitor.swift */,
 				9AD33AC524BCD3EE007E8820 /* helpers.swift */,
 			);
 			path = Stats;
@@ -1240,6 +1252,7 @@
 				9A27D4A925389EFD001BB651 /* Stats.entitlements */,
 				9A141101229E721200D29793 /* Info.plist */,
 				9A9B25BD24F7DE2B00C3CCE6 /* Localizable.strings */,
+				D4B000000000000000000009 /* ADB.strings */,
 			);
 			path = "Supporting Files";
 			sourceTree = "<group>";
@@ -1250,6 +1263,7 @@
 				9A81C74C24499C7000825D92 /* Settings.swift */,
 				9A045EB62594F8D100ED58F2 /* Dashboard.swift */,
 				9A81C74B24499C7000825D92 /* AppSettings.swift */,
+				D4B000000000000000000006 /* ADBStatusItem.swift */,
 				9A9EA9442476D34500E3B883 /* Update.swift */,
 				9A83526E2889A03100791BAC /* Setup.swift */,
 				5C2016422D36D0EF0049C788 /* Support.swift */,
@@ -2070,6 +2084,7 @@
 			files = (
 				9A6CFC0122A1C9F5001E782D /* Assets.xcassets in Resources */,
 				9A9B25BB24F7DE2B00C3CCE6 /* Localizable.strings in Resources */,
+				D4B000000000000000000008 /* ADB.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2263,6 +2278,9 @@
 				9A045EB72594F8D100ED58F2 /* Dashboard.swift in Sources */,
 				9A81C74E24499C7000825D92 /* Settings.swift in Sources */,
 				9A81C74D24499C7000825D92 /* AppSettings.swift in Sources */,
+				D4B000000000000000000001 /* ADBClient.swift in Sources */,
+				D4B000000000000000000003 /* ADBMonitor.swift in Sources */,
+				D4B000000000000000000005 /* ADBStatusItem.swift in Sources */,
 				5C21D80B296C7B81005BA16D /* CombinedView.swift in Sources */,
 				9A83526F2889A03100791BAC /* Setup.swift in Sources */,
 				9AD33AC624BCD3EE007E8820 /* helpers.swift in Sources */,
@@ -2604,6 +2622,16 @@
 /* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
+		D4B000000000000000000009 /* ADB.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				D4B000000000000000000010 /* en */,
+				D4B000000000000000000011 /* zh-Hans */,
+				D4B000000000000000000012 /* zh-Hant */,
+			);
+			name = ADB.strings;
+			sourceTree = "<group>";
+		};
 		9A9B25BD24F7DE2B00C3CCE6 /* Localizable.strings */ = {
 			isa = PBXVariantGroup;
 			children = (

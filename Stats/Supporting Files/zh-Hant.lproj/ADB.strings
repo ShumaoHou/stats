@@ -1,0 +1,11 @@
+/* ADB 狀態列與設定。其他語言回退英文。 */
+"ADB monitoring" = "ADB 裝置監測";
+"ADB devices" = "ADB 裝置";
+"No ADB devices" = "暫無 ADB 裝置";
+"Unknown model" = "未知型號";
+"Online" = "線上";
+"Offline" = "離線";
+"Unauthorized" = "未授權";
+"adb was not found. Add it to PATH or set ADB_PATH." = "找不到 adb，請將其加入 PATH 或設定 ADB_PATH。";
+"Refresh failed. Showing the last device list." = "重新整理失敗，仍顯示上次的裝置清單。";
+"Refresh timed out. Showing the last device list." = "重新整理逾時，仍顯示上次的裝置清單。";

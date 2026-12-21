@@ -1,0 +1,11 @@
+/* ADB status bar and settings. Other languages fall back to English. */
+"ADB monitoring" = "ADB device monitoring";
+"ADB devices" = "ADB devices";
+"No ADB devices" = "No ADB devices";
+"Unknown model" = "Unknown model";
+"Online" = "Online";
+"Offline" = "Offline";
+"Unauthorized" = "Unauthorized";
+"adb was not found. Add it to PATH or set ADB_PATH." = "adb was not found. Add it to PATH or set ADB_PATH.";
+"Refresh failed. Showing the last device list." = "Refresh failed. Showing the last device list.";
+"Refresh timed out. Showing the last device list." = "Refresh timed out. Showing the last device list.";

@@ -42,7 +42,15 @@ class ApplicationSettings: NSStackView {
         get { Store.shared.bool(key: "CombinedModules_popup", defaultValue: true) }
         set { Store.shared.set(key: "CombinedModules_popup", value: newValue) }
     }
-    
+
+    private var adbMonitoringState: Bool {
+        get { Store.shared.bool(key: "adbMonitoring", defaultValue: false) }
+        set {
+            Store.shared.set(key: "adbMonitoring", value: newValue)
+            NotificationCenter.default.post(name: .adbMonitoringChanged, object: nil, userInfo: ["enabled": newValue])
+        }
+    }
+
     private var systemWidgetsUpdatesState: Bool {
         get {
             let userDefaults = UserDefaults(suiteName: "\(Bundle.main.object(forInfoDictionaryKey: "TeamId") as! String).eu.exelban.Stats.widgets")
@@ -142,6 +150,10 @@ class ApplicationSettings: NSStackView {
                 state: Store.shared.bool(key: "dockIcon", defaultValue: false)
             )),
             PreferencesRow(localizedString("Start at login"), component: self.startAtLoginBtn!),
+            PreferencesRow(adbString("ADB monitoring"), component: switchView(
+                action: #selector(self.toggleADBMonitoring),
+                state: self.adbMonitoringState
+            )),
             PreferencesRow(localizedString("Keep the menubar items position"), component: switchView(
                 action: #selector(self.toggleMenuBarPosition),
                 state: self.keepMenuBarPosition
@@ -406,7 +418,11 @@ class ApplicationSettings: NSStackView {
             Store.shared.set(key: "runAtLoginInitialized", value: true)
         }
     }
-    
+
+    @objc private func toggleADBMonitoring(_ sender: NSButton) {
+        self.adbMonitoringState = sender.state == NSControl.StateValue.on
+    }
+
     @objc private func toggleCombinedModules(_ sender: NSButton) {
         self.combinedModulesState = sender.state == NSControl.StateValue.on
         self.updateCombinedModulesSettings()

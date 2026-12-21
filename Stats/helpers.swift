@@ -335,6 +335,7 @@ extension AppDelegate {
                 m.enable()
             }
         }
+        self.updateADBMonitoring()
         self.icon()
     }
     
@@ -349,7 +350,7 @@ extension AppDelegate {
             self.menuBarItem?.button?.target = self
             self.menuBarItem?.button?.action = #selector(self.openSettings)
             self.menuBarItem?.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
-        } else {
+        } else if !self.adbMonitoringEnabled {
             if let item = self.menuBarItem {
                 NSStatusBar.system.removeStatusItem(item)
             }

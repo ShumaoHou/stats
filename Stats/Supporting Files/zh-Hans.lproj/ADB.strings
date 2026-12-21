@@ -1,0 +1,11 @@
+/* ADB 状态栏与设置。其他语言回退英文。 */
+"ADB monitoring" = "ADB 设备监测";
+"ADB devices" = "ADB 设备";
+"No ADB devices" = "暂无 ADB 设备";
+"Unknown model" = "未知型号";
+"Online" = "在线";
+"Offline" = "离线";
+"Unauthorized" = "未授权";
+"adb was not found. Add it to PATH or set ADB_PATH." = "未找到 adb，请将其加入 PATH 或设置 ADB_PATH。";
+"Refresh failed. Showing the last device list." = "刷新失败，仍显示上次的设备列表。";
+"Refresh timed out. Showing the last device list." = "刷新超时，仍显示上次的设备列表。";
