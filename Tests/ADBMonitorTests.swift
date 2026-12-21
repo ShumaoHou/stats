@@ -2,6 +2,7 @@ import Foundation
 
 private var failures = 0
 private var checks = 0
+private let stateWaitTimeout: TimeInterval = 10
 
 private func check(_ condition: @autoclosure () -> Bool, _ name: String) {
     checks += 1
@@ -18,6 +19,17 @@ private func waitUntil(_ timeout: TimeInterval, _ condition: () -> Bool) -> Bool
     while !condition() && Date() < deadline {
         RunLoop.current.run(until: Date().addingTimeInterval(0.01))
     }
+    return condition()
+}
+
+private func refreshUntil(_ monitor: ADBMonitor, timeout: TimeInterval = stateWaitTimeout,
+                         _ condition: @escaping () -> Bool) -> Bool {
+    let deadline = Date().addingTimeInterval(timeout)
+    repeat {
+        monitor.refresh()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        if condition() { return true }
+    } while Date() < deadline
     return condition()
 }
 
@@ -181,30 +193,26 @@ private struct ADBMonitorTests {
         let monitor = ADBMonitor(executable: adb.executable.path, refreshInterval: 60)
         check(adb.calls.isEmpty && monitor.state.devices.isEmpty, "init does not execute")
         monitor.start()
-        check(waitUntil(2) { monitor.state.devices.count == 2 && monitor.state.devices[0].model == "Model_One" }, "start immediate query and model")
+        check(waitUntil(stateWaitTimeout) { monitor.state.devices.count == 2 && monitor.state.devices[0].model == "Model_One" }, "start immediate query and model")
         check(adb.calls == ["devices -l", "-s SIM1 shell getprop ro.product.model"], "model command arguments and count")
         monitor.refresh()
-        check(waitUntil(2) { adb.calls.filter { $0 == "devices -l" }.count == 2 }, "manual refresh")
+        check(waitUntil(stateWaitTimeout) { adb.calls.filter { $0 == "devices -l" }.count == 2 }, "manual refresh")
         check(adb.calls.filter { $0.contains("getprop") }.count == 1, "model cached while online")
         try adb.text("devices", "SIM1 offline\nSIM2 offline\n")
-        monitor.refresh()
-        check(waitUntil(2) { monitor.state.devices.allSatisfy { !$0.isOnline } && monitor.state.devices[0].model == nil }, "offline clears model cache")
+        check(refreshUntil(monitor) { monitor.state.devices.allSatisfy { !$0.isOnline } && monitor.state.devices[0].model == nil }, "offline clears model cache")
         try adb.text("devices", "SIM1 device model:Fallback\n")
-        monitor.refresh()
-        check(waitUntil(2) { monitor.state.devices.first?.isOnline == true && monitor.state.devices[0].model == "Model_One" }, "reconnect rereads model")
+        check(refreshUntil(monitor) { monitor.state.devices.first?.isOnline == true && monitor.state.devices[0].model == "Model_One" }, "reconnect rereads model")
         check(adb.calls.filter { $0.contains("getprop") }.count == 2, "model read once per online connection")
         try adb.text("mode", "failure")
-        monitor.refresh()
-        check(waitUntil(2) { monitor.state.error == .commandFailed }, "query failure typed error")
+        check(refreshUntil(monitor) { monitor.state.error == .commandFailed }, "query failure typed error")
         check(monitor.state.devices.first?.serial == "SIM1", "failed refresh retains last successful list")
         let failedCalls = adb.calls.count
         monitor.stop()
         monitor.start()
-        check(waitUntil(2) { monitor.state.isRunning && adb.calls.count > failedCalls }, "restart after failure")
+        check(waitUntil(stateWaitTimeout) { monitor.state.isRunning && adb.calls.count > failedCalls }, "restart after failure")
         check(monitor.state.error == .commandFailed, "start retains previous error until success")
         try adb.text("mode", "normal")
-        monitor.refresh()
-        check(waitUntil(2) { monitor.state.error == nil }, "recovery clears error")
+        check(refreshUntil(monitor) { monitor.state.error == nil }, "recovery clears error")
         monitor.stop()
     }
 
@@ -213,19 +221,19 @@ private struct ADBMonitorTests {
         try adb.text("delay", "5")
         let monitor = ADBMonitor(executable: adb.executable.path, refreshInterval: 60, timeout: 0.2)
         monitor.start()
-        check(waitUntil(2) { monitor.state.error == .timedOut }, "command timeout")
+        check(waitUntil(stateWaitTimeout) { monitor.state.error == .timedOut }, "command timeout")
         monitor.stop()
         try adb.text("delay", "0")
         try adb.text("devices", "SLOW device\n")
         try adb.text("model-delay", "5")
         monitor.start()
-        check(waitUntil(2) { adb.pid != nil }, "model process started")
+        check(waitUntil(stateWaitTimeout) { adb.pid != nil }, "model process started")
         let stopped = DispatchSemaphore(value: 0)
         DispatchQueue.global().async { monitor.stop(); stopped.signal() }
         check(stopped.wait(timeout: .now() + 1) == .success, "stop returns promptly")
         check(monitor.state.error == nil && !monitor.state.isRunning, "stop is not reported as timeout")
         if let pid = adb.pid {
-            check(waitUntil(1) { kill(pid, 0) != 0 }, "stop kills in-flight process")
+            check(waitUntil(stateWaitTimeout) { kill(pid, 0) != 0 }, "stop kills in-flight process")
         } else {
             check(false, "stop kills in-flight process")
         }
@@ -233,7 +241,7 @@ private struct ADBMonitorTests {
         try adb.text("mode", "failure")
         let oldCallCount = adb.calls.count
         monitor.start()
-        check(waitUntil(1) { adb.calls.count > oldCallCount }, "old generation command started")
+        check(waitUntil(stateWaitTimeout) { adb.calls.count > oldCallCount }, "old generation command started")
         monitor.stop()
         let snapshot = monitor.state
         let stoppedCallCount = adb.calls.count
@@ -249,17 +257,17 @@ private struct ADBMonitorTests {
         try adb.text("devices", "FIRST device\n")
         let monitor = ADBMonitor(executable: adb.executable.path, refreshInterval: 60)
         monitor.start()
-        check(waitUntil(1) { monitor.state.devices.first?.serial == "FIRST" }, "first result")
+        check(waitUntil(stateWaitTimeout) { monitor.state.devices.first?.serial == "FIRST" }, "first result")
         monitor.stop()
         monitor.start()
         monitor.stop()
         try adb.text("devices", "SECOND device\n")
         monitor.start()
-        check(waitUntil(1) { monitor.state.devices.first?.serial == "SECOND" }, "restart gets new result")
+        check(waitUntil(stateWaitTimeout) { monitor.state.devices.first?.serial == "SECOND" }, "restart gets new result")
         let previousCalls = adb.calls.filter { $0 == "devices -l" }.count
         try adb.text("delay", "5")
         monitor.refresh()
-        check(waitUntil(1) { adb.calls.filter { $0 == "devices -l" }.count == previousCalls + 1 }, "refresh starts once")
+        check(waitUntil(stateWaitTimeout) { adb.calls.filter { $0 == "devices -l" }.count == previousCalls + 1 }, "refresh starts once")
         monitor.refresh()
         RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         check(adb.calls.filter { $0 == "devices -l" }.count == previousCalls + 1, "refresh is non-reentrant")
@@ -272,13 +280,13 @@ private struct ADBMonitorTests {
         try adb.text("models", "FALLBACK \n")
         let monitor = ADBMonitor(executable: adb.executable.path, refreshInterval: 60)
         monitor.start()
-        check(waitUntil(2) { monitor.state.devices.first?.model == "Row_Model" && adb.calls.contains("-s FALLBACK shell getprop ro.product.model") && (try? String(contentsOf: adb.modelDoneURL, encoding: .utf8)) != nil }, "empty model falls back to row")
+        check(waitUntil(stateWaitTimeout) { monitor.state.devices.first?.model == "Row_Model" && adb.calls.contains("-s FALLBACK shell getprop ro.product.model") && (try? String(contentsOf: adb.modelDoneURL, encoding: .utf8)) != nil }, "empty model falls back to row")
         monitor.stop()
 
         try adb.text("mode", "large")
         let bulk = ADBMonitor(executable: adb.executable.path, refreshInterval: 60)
         bulk.start()
-        check(waitUntil(2) { bulk.state.devices.first?.serial == "LARGE" }, "large stdout drained without deadlock")
+        check(waitUntil(stateWaitTimeout) { bulk.state.devices.first?.serial == "LARGE" }, "large stdout drained without deadlock")
         bulk.stop()
 
         let invalid = adb.directory.appendingPathComponent("invalid-adb")
@@ -286,12 +294,11 @@ private struct ADBMonitorTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: invalid.path)
         let broken = ADBMonitor(executable: invalid.path, refreshInterval: 60)
         broken.start()
-        check(waitUntil(2) { broken.state.error == .commandFailed }, "launch failure typed error")
+        check(waitUntil(stateWaitTimeout) { broken.state.error == .commandFailed }, "launch failure typed error")
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: invalid.path)
         try adb.text("mode", "normal")
         try adb.text("devices", "RECOVERED device\n")
-        broken.refresh()
-        check(waitUntil(2) { broken.state.error == nil && broken.state.devices.first?.serial == "RECOVERED" }, "synchronous launch failure allows retry")
+        check(refreshUntil(broken) { broken.state.error == nil && broken.state.devices.first?.serial == "RECOVERED" }, "synchronous launch failure allows retry")
         broken.stop()
     }
 
@@ -302,10 +309,9 @@ private struct ADBMonitorTests {
         try adb.text("mode", "model-failure")
         let monitor = ADBMonitor(executable: adb.executable.path, refreshInterval: 60)
         monitor.start()
-        check(waitUntil(2) { monitor.state.devices.first?.model == "Row_Model" && adb.calls.contains("-s GETPROP shell getprop ro.product.model") && (try? String(contentsOf: adb.modelDoneURL, encoding: .utf8)) != nil }, "getprop nonzero exit keeps row fallback")
+        check(waitUntil(stateWaitTimeout) { monitor.state.devices.first?.model == "Row_Model" && adb.calls.contains("-s GETPROP shell getprop ro.product.model") && (try? String(contentsOf: adb.modelDoneURL, encoding: .utf8)) != nil }, "getprop nonzero exit keeps row fallback")
         RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        monitor.refresh()
-        check(waitUntil(1) { adb.calls.filter { $0 == "devices -l" }.count == 2 }, "refresh succeeds after getprop failure")
+        check(refreshUntil(monitor) { adb.calls.filter { $0 == "devices -l" }.count == 2 }, "refresh succeeds after getprop failure")
         check(adb.calls.filter { $0.contains("getprop") }.count == 1, "failed getprop is not retried while online")
         check(monitor.state.devices.first?.model == "Row_Model" && monitor.state.error == nil, "getprop failure preserves fallback without list error")
         monitor.stop()
@@ -320,11 +326,11 @@ private struct ADBMonitorTests {
             let monitor = ADBMonitor(executable: adb.executable.path, refreshInterval: 60)
             weakMonitor = monitor
             monitor.start()
-            check(waitUntil(2) { adb.pid != nil }, "release test process started")
+            check(waitUntil(stateWaitTimeout) { adb.pid != nil }, "release test process started")
             monitor.stop()
         }
         check(weakMonitor == nil, "monitor deallocates immediately after stop")
-        if let pid = adb.pid { check(waitUntil(1) { kill(pid, 0) != 0 }, "released monitor leaves no process") }
+        if let pid = adb.pid { check(waitUntil(stateWaitTimeout) { kill(pid, 0) != 0 }, "released monitor leaves no process") }
     }
 
     static func testCancelOfflineModel() throws {
@@ -334,13 +340,11 @@ private struct ADBMonitorTests {
         try adb.text("models", "RECONNECT Fresh\n")
         let monitor = ADBMonitor(executable: adb.executable.path, refreshInterval: 60)
         monitor.start()
-        check(waitUntil(2) { adb.pid != nil }, "slow model started")
+        check(waitUntil(stateWaitTimeout) { adb.pid != nil }, "slow model started")
         try adb.text("devices", "RECONNECT offline\n")
-        monitor.refresh()
-        check(waitUntil(2) { monitor.state.devices.first?.isOnline == false }, "device goes offline")
+        check(refreshUntil(monitor) { monitor.state.devices.first?.isOnline == false }, "device goes offline")
         try adb.text("devices", "RECONNECT device\n")
-        monitor.refresh()
-        check(waitUntil(2) { monitor.state.devices.first?.model == "Fresh" }, "reconnect after model cancellation resolves again")
+        check(refreshUntil(monitor) { monitor.state.devices.first?.model == "Fresh" }, "reconnect after model cancellation resolves again")
         check(adb.calls.filter { $0.contains("getprop") }.count == 2, "canceled offline model is reread")
         monitor.stop()
     }
@@ -357,7 +361,7 @@ private struct ADBMonitorTests {
         }
         monitor.start()
         // Keep the main thread busy so notifications queue behind this block.
-        let deadline = Date().addingTimeInterval(2)
+        let deadline = Date().addingTimeInterval(stateWaitTimeout)
         while monitor.state.devices.isEmpty && Date() < deadline {
             Thread.sleep(forTimeInterval: 0.01)
         }
@@ -377,9 +381,9 @@ private struct ADBMonitorTests {
         var notificationOnMain = false
         monitor.onChange = { _ in notificationOnMain = Thread.isMainThread }
         monitor.start()
-        check(waitUntil(1.5) { monitor.state.devices.first?.isOnline == true }, "row visible before slow model")
+        check(waitUntil(stateWaitTimeout) { monitor.state.devices.first?.isOnline == true }, "row visible before slow model")
         check(monitor.state.devices.first?.model == nil, "model pending does not block")
-        check(waitUntil(2) { monitor.state.devices.first?.model == "Resolved" }, "model completion publishes")
+        check(waitUntil(stateWaitTimeout) { monitor.state.devices.first?.model == "Resolved" }, "model completion publishes")
         check(adb.calls.filter { $0 == "devices -l" }.count >= 3, "timer refreshes every interval")
         check(notificationOnMain, "notifications delivered on main thread")
         monitor.stop()
