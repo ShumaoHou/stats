@@ -280,7 +280,11 @@ private struct ADBMonitorTests {
         try adb.text("models", "FALLBACK \n")
         let monitor = ADBMonitor(executable: adb.executable.path, refreshInterval: 60)
         monitor.start()
-        check(waitUntil(stateWaitTimeout) { monitor.state.devices.first?.model == "Row_Model" && adb.calls.contains("-s FALLBACK shell getprop ro.product.model") && (try? String(contentsOf: adb.modelDoneURL, encoding: .utf8)) != nil }, "empty model falls back to row")
+        check(waitUntil(stateWaitTimeout) {
+            monitor.state.devices.first?.model == "Row_Model"
+                && adb.calls.contains("-s FALLBACK shell getprop ro.product.model")
+                && (try? String(contentsOf: adb.modelDoneURL, encoding: .utf8)) != nil
+        }, "empty model falls back to row")
         monitor.stop()
 
         try adb.text("mode", "large")
@@ -309,7 +313,11 @@ private struct ADBMonitorTests {
         try adb.text("mode", "model-failure")
         let monitor = ADBMonitor(executable: adb.executable.path, refreshInterval: 60)
         monitor.start()
-        check(waitUntil(stateWaitTimeout) { monitor.state.devices.first?.model == "Row_Model" && adb.calls.contains("-s GETPROP shell getprop ro.product.model") && (try? String(contentsOf: adb.modelDoneURL, encoding: .utf8)) != nil }, "getprop nonzero exit keeps row fallback")
+        check(waitUntil(stateWaitTimeout) {
+            monitor.state.devices.first?.model == "Row_Model"
+                && adb.calls.contains("-s GETPROP shell getprop ro.product.model")
+                && (try? String(contentsOf: adb.modelDoneURL, encoding: .utf8)) != nil
+        }, "getprop nonzero exit keeps row fallback")
         RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         check(refreshUntil(monitor) { adb.calls.filter { $0 == "devices -l" }.count == 2 }, "refresh succeeds after getprop failure")
         check(adb.calls.filter { $0.contains("getprop") }.count == 1, "failed getprop is not retried while online")

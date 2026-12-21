@@ -46,7 +46,6 @@ public final class ADBMonitor: @unchecked Sendable {
         set { queue.sync { stateChange = newValue } }
     }
 
-
     public func start() {
         queue.async { [weak self] in
             guard let self = self, !self.snapshot.isRunning else { return }
