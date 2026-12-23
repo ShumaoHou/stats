@@ -70,7 +70,7 @@ Build a local unsigned Release app with Xcode:
 xcodebuild -project Stats.xcodeproj -scheme Stats -configuration Release -derivedDataPath build -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
 ```
 
-GitHub Actions builds an ad-hoc signed `Stats.dmg` on every push to `master`. Push a tag matching the app marketing version (for example `v1.0`) to also publish a GitHub Release in `ShumaoHou/stats`; the in-app updater reads that repository's latest release. Ad-hoc signing does not notarize the app, so macOS may still show a Gatekeeper warning for a first manual install.
+GitHub Actions builds a universal (Apple Silicon + Intel) ad-hoc signed `Stats.dmg` on every push to `master`. Push a tag matching the app marketing version (for example `v1.0`) to also publish a GitHub Release in `ShumaoHou/stats`; the in-app updater reads that repository's latest release. Ad-hoc signing does not notarize the app, so macOS may still show a Gatekeeper warning for a first manual install.
 
 Run the actual `ADBMonitorTests.swift` with the system Swift compiler (no app or device required):
 ```bash
