@@ -6,6 +6,7 @@
 "Online" = "在线";
 "Offline" = "离线";
 "Unauthorized" = "未授权";
+"Copy SN" = "复制 SN";
 "adb was not found. Add it to PATH or set ADB_PATH." = "未找到 adb，请将其加入 PATH 或设置 ADB_PATH。";
 "Refresh failed. Showing the last device list." = "刷新失败，仍显示上次的设备列表。";
 "Refresh timed out. Showing the last device list." = "刷新超时，仍显示上次的设备列表。";

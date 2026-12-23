@@ -24,6 +24,9 @@ jobs:
       - name: Test quick actions and power controls
         run: python3 Kit/scripts/run-quick-actions-tests.py
 
+      - name: Test ADB panel controls
+        run: python3 Kit/scripts/run-adb-ui-tests.py
+
       - name: Build and Archive
         run: |
           xcodebuild \

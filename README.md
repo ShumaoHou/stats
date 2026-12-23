@@ -59,7 +59,7 @@ This feature exists only in this source branch; it is **not included in upstream
 
 Install Android `platform-tools` and make `adb` available. Stats searches an explicit `ADB_PATH` (the full path to the executable), then `PATH`, then `/opt/homebrew/bin/adb`, `/usr/local/bin/adb`, and finally `~/Library/Android/sdk/platform-tools/adb`.
 
-Open **Stats Settings → ADB monitoring** and turn the switch on. Its preference key is `adbMonitoring`, and it defaults to off. The switch adds a cable-icon menu bar item showing the online device count. Hover over the item to open **ADB devices**; the panel provides **Refresh** and **Settings** buttons, and clicking the menu bar item also refreshes it. The list shows serial, model (or **Unknown model**), and state (**Online**, **Offline**, **Unauthorized**, or the original ADB state text).
+Open **Stats Settings → ADB monitoring** and turn the switch on. Its preference key is `adbMonitoring`, and it defaults to off. The switch adds a cable-icon menu bar item showing the online device count. Hover over the item to open **ADB devices**; the panel provides **Refresh** and **Settings** buttons, and clicking the menu bar item also refreshes it. The list shows serial, model (or **Unknown model**), and state (**Online**, **Offline**, **Unauthorized**, or the original ADB state text). Use the copy button to the right of a serial to copy that exact SN.
 
 Only devices whose ADB state is `device` count as online; `offline`, `unauthorized`, and other states do not. Stats refreshes immediately after start and every 2 seconds, skipping a refresh if one is already in flight. Device models are read once per online connection, with the `model:` field from `adb devices -l` as a fallback. Failed or timed-out refreshes retain the last successful list and show an error; a missing `adb` is reported separately.
 
@@ -73,6 +73,11 @@ xcodebuild -project Stats.xcodeproj -scheme Stats -configuration Release -derive
 Run the actual `ADBMonitorTests.swift` with the system Swift compiler (no app or device required):
 ```bash
 swiftc Stats/ADBClient.swift Stats/ADBMonitor.swift Tests/ADBMonitorTests.swift -o /tmp/ADBMonitorTests && /tmp/ADBMonitorTests
+```
+
+Run the ADB panel AppKit regression (real row layout and copy action, using a private test pasteboard):
+```bash
+python3 Kit/scripts/run-adb-ui-tests.py
 ```
 
 ## FAQs

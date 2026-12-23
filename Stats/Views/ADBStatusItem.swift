@@ -271,7 +271,7 @@ final class ADBStatusItem: NSObject {
         }
     }
 
-    private func deviceRow(_ device: ADBDevice) -> NSView {
+    func deviceRow(_ device: ADBDevice) -> NSView {
         let row = self.makeRow()
         let serial = ADBLabel()
         serial.stringValue = device.serial
@@ -279,6 +279,8 @@ final class ADBStatusItem: NSObject {
         serial.textColor = .secondaryLabelColor
         serial.lineBreakMode = .byTruncatingTail
         serial.widthAnchor.constraint(equalToConstant: 142).isActive = true
+
+        let copy = ADBCopyButton(serial: device.serial)
 
         let model = ADBLabel()
         model.stringValue = device.model ?? adbString("Unknown model")
@@ -295,6 +297,7 @@ final class ADBStatusItem: NSObject {
 
         let tooltip = "\(device.serial)\n\(device.model ?? adbString("Unknown model"))\n\(self.stateText(device))"
         row.addArrangedSubview(serial)
+        row.addArrangedSubview(copy)
         row.addArrangedSubview(model)
         row.addArrangedSubview(state)
         row.toolTip = tooltip
@@ -375,6 +378,42 @@ final class ADBStatusItem: NSObject {
 
 private final class ADBDocumentView: NSView {
     override var isFlipped: Bool { true }
+}
+
+final class ADBCopyButton: NSButton {
+    @objc dynamic var pasteboard: NSPasteboard = .general
+    private let serial: String
+
+    init(serial: String) {
+        self.serial = serial
+        super.init(frame: NSRect(x: 0, y: 0, width: 22, height: 22))
+
+        self.title = ""
+        self.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 11, weight: .regular))
+        self.imagePosition = .imageOnly
+        self.bezelStyle = .rounded
+        self.controlSize = .small
+        self.toolTip = "\(adbString("Copy SN")): \(serial)"
+        self.setAccessibilityLabel(adbString("Copy SN"))
+        self.setAccessibilityHelp("\(adbString("Copy SN")): \(serial)")
+        self.target = self
+        self.action = #selector(self.copySerial)
+        NSLayoutConstraint.activate([
+            self.widthAnchor.constraint(equalToConstant: 22),
+            self.heightAnchor.constraint(equalToConstant: 22)
+        ])
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    @objc private func copySerial(_ sender: NSButton) {
+        guard !self.serial.isEmpty else { return }
+        self.pasteboard.clearContents()
+        self.pasteboard.setString(self.serial, forType: .string)
+    }
 }
 
 private final class ADBLabel: NSTextField {
