@@ -1,0 +1,101 @@
+macos_instance:
+  image: ghcr.io/cirruslabs/macos-runner:sonoma
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
+
+task:
+  name: Build universal Stats.dmg
+  only_if: $CIRRUS_BRANCH == $CIRRUS_DEFAULT_BRANCH || $CIRRUS_TAG != ''
+
+  test_script:
+    - python3 Kit/scripts/run-quick-actions-tests.py
+    - python3 Kit/scripts/run-adb-ui-tests.py
+    - swiftc Stats/ADBClient.swift Stats/ADBMonitor.swift Tests/ADBMonitorTests.swift -o /tmp/ADBMonitorTests
+    - /tmp/ADBMonitorTests
+
+  build_script:
+    - |
+      set -euo pipefail
+      sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+      xcodebuild \
+        -project Stats.xcodeproj \
+        -scheme Stats \
+        -destination 'platform=macOS' \
+        -configuration Release \
+        archive \
+        -archivePath build/Stats.xcarchive \
+        ARCHS="arm64 x86_64" \
+        ONLY_ACTIVE_ARCH=NO \
+        CODE_SIGNING_ALLOWED=YES \
+        CODE_SIGN_IDENTITY="-" \
+        CODE_SIGNING_REQUIRED=NO \
+        CODE_SIGN_STYLE=Manual
+      codesign --verify --deep --strict --verbose=2 \
+        build/Stats.xcarchive/Products/Applications/Stats.app
+      codesign -dv --verbose=4 \
+        build/Stats.xcarchive/Products/Applications/Stats.app 2>&1 |
+        grep 'Signature=adhoc' >/dev/null
+      app_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' build/Stats.xcarchive/Products/Applications/Stats.app/Contents/Info.plist)
+      if [ -n "${CIRRUS_TAG:-}" ] && [ "$CIRRUS_TAG" != "v$app_version" ]; then
+        echo "Tag $CIRRUS_TAG does not match app version v$app_version" >&2
+        exit 1
+      fi
+      mkdir -p build/export
+      cp -R build/Stats.xcarchive/Products/Applications/Stats.app build/export/Stats.app
+      ln -s /Applications build/export/Applications
+      hdiutil create -volname "Stats" -srcfolder build/export -ov -format UDZO build/Stats.dmg
+
+  stats_artifacts:
+    path: build/Stats.dmg
+
+  release_script:
+    - |
+      set -euo pipefail
+      if [ -z "${CIRRUS_TAG:-}" ]; then
+        echo "Not a tag build; skipping GitHub Release upload."
+        exit 0
+      fi
+      : "${GITHUB_TOKEN:?Configure GITHUB_TOKEN in Cirrus CI project settings with contents:write}"
+      app_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' build/export/Stats.app/Contents/Info.plist)
+      if [ "$CIRRUS_TAG" != "v$app_version" ]; then
+        echo "Tag $CIRRUS_TAG does not match app version v$app_version" >&2
+        exit 1
+      fi
+
+      status=$(curl -sS -o /tmp/stats-release.json -w '%{http_code}' \
+        -H "Authorization: Bearer $GITHUB_TOKEN" \
+        "https://api.github.com/repos/$CIRRUS_REPO_FULL_NAME/releases/tags/$CIRRUS_TAG")
+      case "$status" in
+        200)
+          release_id=$(python3 -c 'import json; print(json.load(open("/tmp/stats-release.json"))["id"])')
+          ;;
+        404)
+          payload=$(python3 -c 'import json,os; print(json.dumps({"tag_name": os.environ["CIRRUS_TAG"], "name": "Stats " + os.environ["CIRRUS_TAG"], "body": "Automated ad-hoc signed build."}))')
+          release_id=$(curl -fsS -X POST \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "$payload" \
+            "https://api.github.com/repos/$CIRRUS_REPO_FULL_NAME/releases" |
+            python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+          ;;
+        *)
+          cat /tmp/stats-release.json >&2
+          exit 1
+          ;;
+      esac
+
+      asset_id=$(curl -fsS \
+        -H "Authorization: Bearer $GITHUB_TOKEN" \
+        "https://api.github.com/repos/$CIRRUS_REPO_FULL_NAME/releases/$release_id/assets" |
+        python3 -c 'import json,sys; print(next((str(a["id"]) for a in json.load(sys.stdin) if a.get("name") == "Stats.dmg"), ""))')
+      if [ -n "$asset_id" ]; then
+        curl -fsS -X DELETE \
+          -H "Authorization: Bearer $GITHUB_TOKEN" \
+          "https://api.github.com/repos/$CIRRUS_REPO_FULL_NAME/releases/assets/$asset_id"
+      fi
+      curl -fsS -X POST \
+        --data-binary @build/Stats.dmg \
+        -H "Authorization: Bearer $GITHUB_TOKEN" \
+        -H "Content-Type: application/octet-stream" \
+        "https://uploads.github.com/repos/$CIRRUS_REPO_FULL_NAME/releases/$release_id/assets?name=Stats.dmg"
