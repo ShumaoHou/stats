@@ -67,6 +67,7 @@ struct ADBPanelTests {
            let toast = label.superview {
             check(toast.frame.width > 0 && abs(toast.frame.height - 26) < 1 && panel.bounds.contains(toast.frame),
                   "Toast must have a usable centered frame inside the ADB panel; got \(toast.frame), panel=\(panel.frame), bounds=\(panel.bounds), flipped=\(panel.isFlipped), toastFlipped=\(toast.isFlipped)")
+            toast.alphaValue = 1
             check(toast.hitTest(.zero) == nil, "Toast must not intercept device-row clicks")
         } else {
             check(false, "Toast label must have a toast container")
