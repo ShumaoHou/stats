@@ -7,6 +7,7 @@
 "Offline" = "離線";
 "Unauthorized" = "未授權";
 "Copy SN" = "複製 SN";
+"Copied SN" = "已複製 SN";
 "adb was not found. Add it to PATH or set ADB_PATH." = "找不到 adb，請將其加入 PATH 或設定 ADB_PATH。";
 "Refresh failed. Showing the last device list." = "重新整理失敗，仍顯示上次的裝置清單。";
 "Refresh timed out. Showing the last device list." = "重新整理逾時，仍顯示上次的裝置清單。";

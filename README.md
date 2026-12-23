@@ -59,7 +59,7 @@ This feature exists only in this source branch; it is **not included in upstream
 
 Install Android `platform-tools` and make `adb` available. Stats searches an explicit `ADB_PATH` (the full path to the executable), then `PATH`, then `/opt/homebrew/bin/adb`, `/usr/local/bin/adb`, and finally `~/Library/Android/sdk/platform-tools/adb`.
 
-Open **Stats Settings → ADB monitoring** and turn the switch on. Its preference key is `adbMonitoring`, and it defaults to off. The switch adds a cable-icon menu bar item showing the online device count. Hover over the item to open **ADB devices**; the panel provides **Refresh** and **Settings** buttons, and clicking the menu bar item also refreshes it. The list shows serial, model (or **Unknown model**), and state (**Online**, **Offline**, **Unauthorized**, or the original ADB state text). Use the copy button to the right of a serial to copy that exact SN.
+Open **Stats Settings → ADB monitoring** and turn the switch on. Its preference key is `adbMonitoring`, and it defaults to off. The switch adds a cable-icon menu bar item showing the online device count. Hover over the item to open **ADB devices**; the panel provides **Refresh** and **Settings** buttons, and clicking the menu bar item also refreshes it. The list shows serial, model (or **Unknown model**), and state (**Online**, **Offline**, **Unauthorized**, or the original ADB state text). Use the copy button to the right of a serial to copy that exact SN; a short toast confirms success.
 
 Only devices whose ADB state is `device` count as online; `offline`, `unauthorized`, and other states do not. Stats refreshes immediately after start and every 2 seconds, skipping a refresh if one is already in flight. Device models are read once per online connection, with the `model:` field from `adb devices -l` as a fallback. Failed or timed-out refreshes retain the last successful list and show an error; a missing `adb` is reported separately.
 
@@ -69,6 +69,8 @@ Build a local unsigned Release app with Xcode:
 ```bash
 xcodebuild -project Stats.xcodeproj -scheme Stats -configuration Release -derivedDataPath build -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
 ```
+
+GitHub Actions builds an ad-hoc signed `Stats.dmg` on every push to `master`. Push a tag matching the app marketing version (for example `v1.0`) to also publish a GitHub Release in `ShumaoHou/stats`; the in-app updater reads that repository's latest release. Ad-hoc signing does not notarize the app, so macOS may still show a Gatekeeper warning for a first manual install.
 
 Run the actual `ADBMonitorTests.swift` with the system Swift compiler (no app or device required):
 ```bash

@@ -18,7 +18,8 @@ struct ADBPanelTests {
 
     private static func testCopyButtonPlacementAndAction() {
         let device = ADBDevice(serial: "SERIAL-123", state: .online, fallbackModel: "Pixel", resolvedModel: nil)
-        let row = mountedRow(ADBStatusItem().deviceRow(device))
+        let status = ADBStatusItem()
+        let row = mountedRow(status.deviceRow(device))
         let serial = descendants(row).compactMap { $0 as? NSTextField }.first { $0.stringValue == device.serial }
         let button = descendants(row).compactMap { $0 as? NSButton }.first { $0.accessibilityLabel() == adbString("Copy SN") }
         guard let serial, let button else {
@@ -49,6 +50,32 @@ struct ADBPanelTests {
         button.setValue(pasteboard, forKey: "pasteboard")
         button.performClick(nil)
         check(pasteboard.string(forType: .string) == device.serial, "Copy action must replace clipboard contents with the exact SN")
+        guard let panel = Mirror(reflecting: status).children.first(where: { $0.label == "panel" })?.value as? NSView else {
+            check(false, "ADB status item must expose its panel to the toast presenter")
+            return
+        }
+        let panelWindow = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: panel.frame.width, height: panel.frame.height),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        panelWindow.contentView?.addSubview(panel)
+        panelWindow.orderFrontRegardless()
+        check(descendants(panel).contains { $0 is NSTextField && ($0 as? NSTextField)?.stringValue == adbString("Copied SN") },
+              "Successful copy must show a localized toast")
+        panel.layoutSubtreeIfNeeded()
+        if let label = descendants(panel).compactMap({ $0 as? NSTextField }).first(where: { $0.stringValue == adbString("Copied SN") }),
+           let toast = label.superview {
+            check(toast.frame.width > 0 && abs(toast.frame.height - 26) < 1 && panel.bounds.contains(toast.frame),
+                  "Toast must have a usable centered frame inside the ADB panel; got \(toast.frame), panel=\(panel.frame), bounds=\(panel.bounds), flipped=\(panel.isFlipped), toastFlipped=\(toast.isFlipped)")
+            check(toast.hitTest(.zero) == nil, "Toast must not intercept device-row clicks")
+        } else {
+            check(false, "Toast label must have a toast container")
+        }
+        waitUntil(timeout: 2) {
+            !descendants(panel).contains { $0 is NSTextField && ($0 as? NSTextField)?.stringValue == adbString("Copied SN") }
+        }
+        check(!descendants(panel).contains { $0 is NSTextField && ($0 as? NSTextField)?.stringValue == adbString("Copied SN") },
+              "Copy toast must dismiss automatically")
         pasteboard.releaseGlobally()
     }
 
@@ -93,6 +120,13 @@ struct ADBPanelTests {
 
     private static func descendants(_ view: NSView) -> [NSView] {
         view.subviews.flatMap { [$0] + descendants($0) }
+    }
+
+    private static func waitUntil(timeout: TimeInterval, _ condition: () -> Bool) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition() && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
     }
 
     private static func check(_ condition: Bool, _ message: String) {

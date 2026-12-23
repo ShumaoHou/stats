@@ -62,8 +62,31 @@ public class Updater {
     }
     
     public init(github: String, url: String) {
-        self.github = URL(string: "https://api.github.com/repos/\(github)/releases/latest")!
-        self.server = URL(string: "\(url)?macOS=\(ProcessInfo().operatingSystemVersion.getFullVersion())")!
+        self.github = Self.releaseAPIURL(repository: github)
+        let server = URL(string: url)!
+        if server.host == "api.github.com" {
+            self.server = server
+        } else {
+            self.server = URL(string: "\(url)?macOS=\(ProcessInfo().operatingSystemVersion.getFullVersion())")!
+        }
+    }
+
+    internal static func releaseAPIURL(repository: String) -> URL {
+        URL(string: "https://api.github.com/repos/\(repository)/releases/latest")!
+    }
+
+    internal static func signatureValidationError(currentTeam: String?, currentFlags: UInt32,
+                                                  dmgTeam: String?, dmgFlags: UInt32) -> String? {
+        let adhocFlag: UInt32 = 0x0002
+        let linkerSignedFlag: UInt32 = 0x00020000
+        let currentIsAdhoc = currentFlags & adhocFlag != 0 && currentFlags & linkerSignedFlag == 0
+        let dmgIsAdhoc = dmgFlags & adhocFlag != 0 && dmgFlags & linkerSignedFlag == 0
+        if currentIsAdhoc && dmgIsAdhoc { return nil }
+
+        guard let currentTeam else { return "could not read current team ID" }
+        guard let dmgTeam else { return "could not read DMG team ID" }
+        if currentTeam != dmgTeam { return "team ID mismatch: \(currentTeam) vs \(dmgTeam)" }
+        return nil
     }
     
     deinit {
@@ -313,25 +336,25 @@ public class Updater {
         guard SecCodeCopyStaticCode(selfCode, [], &selfStatic) == errSecSuccess, let selfStatic else {
             return "SecCodeCopyStaticCode failed"
         }
-        guard let selfTeam = self.teamID(for: selfStatic) else {
-            return "could not read current team ID"
+        guard let current = self.signingInfo(for: selfStatic), let dmg = self.signingInfo(for: code) else {
+            return "could not read code signing information"
         }
-        guard let dmgTeam = self.teamID(for: code) else {
-            return "could not read DMG team ID"
-        }
-        if selfTeam != dmgTeam {
-            return "team ID mismatch: \(selfTeam) vs \(dmgTeam)"
-        }
-        return nil
+        return Self.signatureValidationError(
+            currentTeam: current.teamID,
+            currentFlags: current.flags,
+            dmgTeam: dmg.teamID,
+            dmgFlags: dmg.flags
+        )
     }
     
-    private func teamID(for code: SecStaticCode) -> String? {
+    private func signingInfo(for code: SecStaticCode) -> (teamID: String?, flags: UInt32)? {
         var info: CFDictionary?
         guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
-              let dict = info as? [String: Any] else {
+              let dict = info as? [String: Any],
+              let flags = dict[kSecCodeInfoFlags as String] as? NSNumber else {
             return nil
         }
-        return dict[kSecCodeInfoTeamIdentifier as String] as? String
+        return (dict[kSecCodeInfoTeamIdentifier as String] as? String, flags.uint32Value)
     }
     
     private func runElevated(_ tool: String, args: [String]) -> String? {

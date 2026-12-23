@@ -16,6 +16,7 @@ struct QuickActionsLayoutTests {
         let systemTestsPassed = QuickActionSystemTests.run()
         let cpuRamWidgetTestsPassed = CpuRamWidgetTests.run()
         let displayProfileTestsPassed = DisplayProfileTests.run()
+        let updaterSigningTestsPassed = UpdaterSigningTests.run()
         verifyUnavailableButton()
         verifyCpuRamSelector()
         verifyWidgetBorder()
@@ -71,7 +72,7 @@ struct QuickActionsLayoutTests {
             }
         }
         print("QuickActions: \(checks - failures)/\(checks) checks passed (\(Bundle.main.preferredLocalizations.joined(separator: ",")))")
-        exit(failures == 0 && sleepTestsPassed && lifecycleTestsPassed && systemTestsPassed && cpuRamWidgetTestsPassed && displayProfileTestsPassed ? 0 : 1)
+        exit(failures == 0 && sleepTestsPassed && lifecycleTestsPassed && systemTestsPassed && cpuRamWidgetTestsPassed && displayProfileTestsPassed && updaterSigningTestsPassed ? 0 : 1)
     }
 
     private static func verifyUnavailableButton() {

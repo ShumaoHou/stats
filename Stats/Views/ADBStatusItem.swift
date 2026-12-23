@@ -46,6 +46,7 @@ final class ADBStatusItem: NSObject {
 
     private let popover = NSPopover()
     private let panel = ADBPanelView()
+    private let toast = ADBToast()
     private let rows = NSStackView()
     private let errorLabel = ADBLabel()
     private var item: NSStatusItem?
@@ -84,6 +85,7 @@ final class ADBStatusItem: NSObject {
         self.closeWorkItem?.cancel()
         self.closeWorkItem = nil
         self.popover.performClose(nil)
+        self.toast.dismiss()
         self.renderedDevices = nil
         self.renderedError = nil
         self.errorLabel.isHidden = true
@@ -281,6 +283,10 @@ final class ADBStatusItem: NSObject {
         serial.widthAnchor.constraint(equalToConstant: 142).isActive = true
 
         let copy = ADBCopyButton(serial: device.serial)
+        copy.onCopy = { [weak self] in
+            guard let self else { return }
+            self.toast.show(adbString("Copied SN"), in: self.panel, bottomOffset: Self.footerHeight + 8)
+        }
 
         let model = ADBLabel()
         model.stringValue = device.model ?? adbString("Unknown model")
@@ -382,6 +388,7 @@ private final class ADBDocumentView: NSView {
 
 final class ADBCopyButton: NSButton {
     @objc dynamic var pasteboard: NSPasteboard = .general
+    var onCopy: (() -> Void)?
     private let serial: String
 
     init(serial: String) {
@@ -412,7 +419,91 @@ final class ADBCopyButton: NSButton {
     @objc private func copySerial(_ sender: NSButton) {
         guard !self.serial.isEmpty else { return }
         self.pasteboard.clearContents()
-        self.pasteboard.setString(self.serial, forType: .string)
+        if self.pasteboard.setString(self.serial, forType: .string) {
+            self.onCopy?()
+        }
+    }
+}
+
+final class ADBToast {
+    private let duration: TimeInterval
+    private var view: NSView?
+    private var workItem: DispatchWorkItem?
+
+    init(duration: TimeInterval = 1.2) {
+        self.duration = duration
+    }
+
+    func show(_ message: String, in parent: NSView, bottomOffset: CGFloat) {
+        self.dismiss()
+        let toast = ADBToastView(message: message)
+        let width = min(toast.intrinsicContentSize.width, max(1, parent.bounds.width - 32))
+        toast.frame = NSRect(
+            x: (parent.bounds.width - width) / 2,
+            y: parent.bounds.height - bottomOffset - 26,
+            width: width,
+            height: 26
+        )
+        parent.addSubview(toast)
+        toast.alphaValue = 0
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.15
+            toast.animator().alphaValue = 1
+        })
+        self.view = toast
+        let work = DispatchWorkItem { [weak self, weak toast] in
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = 0.2
+                toast?.animator().alphaValue = 0
+            }, completionHandler: { [weak self] in
+                toast?.removeFromSuperview()
+                if self?.view === toast { self?.view = nil }
+            })
+        }
+        self.workItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + self.duration, execute: work)
+    }
+
+    func dismiss() {
+        self.workItem?.cancel()
+        self.workItem = nil
+        self.view?.removeFromSuperview()
+        self.view = nil
+    }
+}
+
+private final class ADBToastView: NSVisualEffectView {
+    private let label: NSTextField
+
+    init(message: String) {
+        self.label = NSTextField(labelWithString: message)
+        super.init(frame: .zero)
+        self.material = .popover
+        self.blendingMode = .withinWindow
+        self.state = .active
+        self.wantsLayer = true
+        self.layer?.cornerRadius = 8
+
+        self.label.font = NSFont.systemFont(ofSize: 11, weight: .medium)
+        self.label.textColor = .labelColor
+        self.label.alignment = .center
+        self.label.translatesAutoresizingMaskIntoConstraints = false
+        self.addSubview(self.label)
+        NSLayoutConstraint.activate([
+            self.label.centerXAnchor.constraint(equalTo: self.centerXAnchor),
+            self.label.centerYAnchor.constraint(equalTo: self.centerYAnchor),
+            self.label.leadingAnchor.constraint(greaterThanOrEqualTo: self.leadingAnchor, constant: 10),
+            self.label.trailingAnchor.constraint(lessThanOrEqualTo: self.trailingAnchor, constant: -10)
+        ])
+    }
+
+    override var intrinsicContentSize: NSSize {
+        let size = self.label.intrinsicContentSize
+        return NSSize(width: ceil(size.width) + 20, height: 26)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
     }
 }
 

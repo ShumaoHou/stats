@@ -4,7 +4,12 @@ on:
   push:
     branches:
       - master
+    tags:
+      - 'v*'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 concurrency:
   group: build-dmg-${{ github.ref }}
@@ -35,9 +40,18 @@ jobs:
             -configuration Release \
             archive \
             -archivePath build/Stats.xcarchive \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO
+            CODE_SIGNING_ALLOWED=YES \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_STYLE=Manual
+
+      - name: Verify ad-hoc signature
+        run: |
+          codesign --verify --deep --strict --verbose=2 \
+            build/Stats.xcarchive/Products/Applications/Stats.app
+          codesign -dv --verbose=4 \
+            build/Stats.xcarchive/Products/Applications/Stats.app 2>&1 |
+            grep 'Signature=adhoc' >/dev/null
 
       - name: Package DMG
         run: |
@@ -51,3 +65,21 @@ jobs:
         with:
           name: Stats.dmg
           path: build/Stats.dmg
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          app_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' build/export/Stats.app/Contents/Info.plist)
+          if [ "$GITHUB_REF_NAME" != "v$app_version" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match app version v$app_version" >&2
+            exit 1
+          fi
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" build/Stats.dmg --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" build/Stats.dmg \
+              --title "Stats $GITHUB_REF_NAME" \
+              --notes "Automated ad-hoc signed build."
+          fi
