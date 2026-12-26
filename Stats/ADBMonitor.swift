@@ -7,6 +7,7 @@ public final class ADBMonitor: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.stats.ADBMonitor")
     private let runner: ADBCommandRunner
     private let executable: String?
+    private let historyStore: ADBDeviceHistoryStore
     private let refreshInterval: TimeInterval
     private let timeout: TimeInterval
     private var stateChange: ((ADBMonitorState) -> Void)?
@@ -15,18 +16,25 @@ public final class ADBMonitor: @unchecked Sendable {
     private var refreshID: UUID?
     private var modelTasks: [String: UUID] = [:]
     private var resolvedSerials = Set<String>()
-    private var snapshot = ADBMonitorState(isRunning: false, devices: [], error: nil)
+    private var snapshot: ADBMonitorState
 
     public init(
         executable: String?,
         refreshInterval: TimeInterval = ADBMonitor.refreshInterval,
-        timeout: TimeInterval = ADBMonitor.commandTimeout
+        timeout: TimeInterval = ADBMonitor.commandTimeout,
+        historyStore: ADBDeviceHistoryStore = ADBDeviceHistoryStore()
     ) {
         self.executable = executable
         self.refreshInterval = refreshInterval
         self.timeout = timeout
+        self.historyStore = historyStore
         self.runner = ADBCommandRunner(queue: queue)
-        if executable == nil { snapshot = ADBMonitorState(isRunning: false, devices: [], error: .executableNotFound) }
+        self.snapshot = ADBMonitorState(
+            isRunning: false,
+            devices: [],
+            error: executable == nil ? .executableNotFound : nil,
+            history: historyStore.devices
+        )
     }
 
     public convenience init(refreshInterval: TimeInterval = ADBMonitor.refreshInterval,
@@ -49,7 +57,7 @@ public final class ADBMonitor: @unchecked Sendable {
     public func start() {
         queue.async { [weak self] in
             guard let self = self, !self.snapshot.isRunning else { return }
-            self.snapshot = ADBMonitorState(isRunning: true, devices: self.snapshot.devices, error: self.snapshot.error)
+            self.snapshot = ADBMonitorState(isRunning: true, devices: self.snapshot.devices, error: self.snapshot.error, history: self.snapshot.history)
             self.publish()
             self.refresh()
             let timer = DispatchSource.makeTimerSource(queue: self.queue)
@@ -64,7 +72,7 @@ public final class ADBMonitor: @unchecked Sendable {
         queue.sync {
             guard self.snapshot.isRunning else { return }
             self.generation &+= 1
-            self.snapshot = ADBMonitorState(isRunning: false, devices: self.snapshot.devices, error: self.snapshot.error)
+            self.snapshot = ADBMonitorState(isRunning: false, devices: self.snapshot.devices, error: self.snapshot.error, history: self.snapshot.history)
             self.timer?.cancel()
             self.timer = nil
             self.runner.cancelAll()
@@ -112,8 +120,9 @@ public final class ADBMonitor: @unchecked Sendable {
             return device.resolving(old.resolvedModel)
         }
         let changed = merged != snapshot.devices
-        snapshot = ADBMonitorState(isRunning: true, devices: merged, error: snapshot.error)
-        if changed { publish() }
+        let historyChanged = historyStore.reconcile(with: parsed)
+        snapshot = ADBMonitorState(isRunning: true, devices: merged, error: snapshot.error, history: historyStore.devices)
+        if changed || historyChanged { publish() }
         for device in merged where device.isOnline && !resolvedSerials.contains(device.serial) && modelTasks[device.serial] == nil {
             resolveModel(device)
         }
@@ -137,7 +146,7 @@ public final class ADBMonitor: @unchecked Sendable {
                 if case .success(let output) = result {
                     let model = output.split(whereSeparator: \.isNewline).first.map(String.init)
                     let updated = self.snapshot.devices[index].resolving(model)
-                    self.snapshot = ADBMonitorState(isRunning: true, devices: self.snapshot.devices.replacing(at: index, with: updated), error: self.snapshot.error)
+                    self.snapshot = ADBMonitorState(isRunning: true, devices: self.snapshot.devices.replacing(at: index, with: updated), error: self.snapshot.error, history: self.snapshot.history)
                     self.publish()
                 }
             }
@@ -146,7 +155,7 @@ public final class ADBMonitor: @unchecked Sendable {
 
     private func setError(_ error: ADBClientError?) {
         guard snapshot.error != error else { return }
-        snapshot = ADBMonitorState(isRunning: snapshot.isRunning, devices: snapshot.devices, error: error)
+        snapshot = ADBMonitorState(isRunning: snapshot.isRunning, devices: snapshot.devices, error: error, history: snapshot.history)
         publish()
     }
 

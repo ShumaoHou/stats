@@ -123,9 +123,11 @@ private final class TestADB {
 @main
 private struct ADBMonitorTests {
     static func main() throws {
+        let historyTestsPassed = ADBHistoryTests.run()
         testParser()
         try testLocator()
         try testImmediateRefreshCacheAndRecovery()
+        try testHistoryIntegration()
         try testTimeoutAndStop()
         try testStaleResultsAndReentry()
         try testModelDoesNotBlockList()
@@ -135,7 +137,7 @@ private struct ADBMonitorTests {
         try testCancelOfflineModel()
         try testQueuedNotificationAfterStop()
         print("\(checks - failures)/\(checks) checks passed")
-        if failures != 0 { exit(1) }
+        if failures != 0 || !historyTestsPassed { exit(1) }
     }
 
     static func testParser() {
@@ -213,6 +215,26 @@ private struct ADBMonitorTests {
         check(monitor.state.error == .commandFailed, "start retains previous error until success")
         try adb.text("mode", "normal")
         check(refreshUntil(monitor) { monitor.state.error == nil }, "recovery clears error")
+        monitor.stop()
+    }
+
+    static func testHistoryIntegration() throws {
+        let adb = try TestADB()
+        var now = Date(timeIntervalSince1970: 10_000)
+        let store = ADBDeviceHistoryStore(now: { now })
+        try adb.text("devices", "H1 device model:One\nH2 offline\n")
+        let monitor = ADBMonitor(executable: adb.executable.path, refreshInterval: 60, historyStore: store)
+        monitor.start()
+        check(waitUntil(stateWaitTimeout) { monitor.state.history.count == 2 && monitor.state.history.allSatisfy(\.isConnected) },
+              "successful snapshots record every listed device as connected")
+        now = now.addingTimeInterval(10)
+        try adb.text("devices", "")
+        check(refreshUntil(monitor) { monitor.state.history.allSatisfy { !$0.isConnected } },
+              "successful empty snapshot closes connection records")
+        let historyBeforeFailure = monitor.state.history
+        try adb.text("mode", "failure")
+        check(refreshUntil(monitor) { monitor.state.error == .commandFailed }, "history integration sees command failure")
+        check(monitor.state.history == historyBeforeFailure, "failed refresh must not fabricate departures")
         monitor.stop()
     }
 

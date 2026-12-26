@@ -8,6 +8,12 @@
 "Unauthorized" = "Unauthorized";
 "Copy SN" = "Copy SN";
 "Copied SN" = "Copied SN";
+"Disconnected" = "Disconnected";
+"Connection history" = "Connection history";
+"No connection history" = "No connection history";
+"Connected" = "Connected";
+"Left" = "Left";
+"Now" = "Now";
 "adb was not found. Add it to PATH or set ADB_PATH." = "adb was not found. Add it to PATH or set ADB_PATH.";
 "Refresh failed. Showing the last device list." = "Refresh failed. Showing the last device list.";
 "Refresh timed out. Showing the last device list." = "Refresh timed out. Showing the last device list.";

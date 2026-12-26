@@ -12,6 +12,10 @@ struct ADBPanelTests {
         NSApp.setActivationPolicy(.prohibited)
         testCopyButtonPlacementAndAction()
         testEachRowCopiesItsOwnSerial()
+        testHistoryListRendering()
+        testHistoryPopoverEdgeSelection()
+        testHistorySubmenu()
+        testHistoryPopoverHoverLifecycle()
         print("ADBPanel: \(checks - failures)/\(checks) checks passed (\(Bundle.main.preferredLocalizations.joined(separator: ",")))")
         exit(failures == 0 ? 0 : 1)
     }
@@ -78,6 +82,141 @@ struct ADBPanelTests {
         check(!descendants(panel).contains { $0 is NSTextField && ($0 as? NSTextField)?.stringValue == adbString("Copied SN") },
               "Copy toast must dismiss automatically")
         pasteboard.releaseGlobally()
+    }
+
+    private static func testHistoryListRendering() {
+        let now = Date()
+        let current = ADBDeviceHistory(
+            serial: "CURRENT-SN", model: "Current model", firstSeenAt: now.addingTimeInterval(-100),
+            lastActivityAt: now, records: [ADBConnectionRecord(connectedAt: now.addingTimeInterval(-10))]
+        )
+        let old = ADBDeviceHistory(
+            serial: "OLD-SN", model: "Old model", firstSeenAt: now.addingTimeInterval(-200),
+            lastActivityAt: now.addingTimeInterval(-20),
+            records: [ADBConnectionRecord(connectedAt: now.addingTimeInterval(-30), disconnectedAt: now.addingTimeInterval(-20))]
+        )
+        let status = ADBStatusItem()
+        status.render(ADBMonitorState(isRunning: true, devices: [], error: nil, history: [current, old]))
+        guard let rows = Mirror(reflecting: status).children.first(where: { $0.label == "rows" })?.value as? NSStackView else {
+            check(false, "ADB status item must expose its device list")
+            return
+        }
+        check(rows.arrangedSubviews.count == 2, "History must render even when no devices are currently connected")
+        let serials = descendants(rows).compactMap { $0 as? NSTextField }.map(\.stringValue)
+        let currentIndex = serials.firstIndex(of: "CURRENT-SN") ?? Int.max
+        let oldIndex = serials.firstIndex(of: "OLD-SN") ?? -1
+        check(currentIndex < oldIndex,
+              "History rows must preserve newest/current-first ordering")
+        check(serials.contains { $0.contains(adbString("Disconnected")) }, "Disconnected history must show a departed state")
+        check(!serials.contains(adbString("No ADB devices")), "Stored history must replace the empty-state row")
+        if let oldRow = rows.arrangedSubviews.dropFirst().first, let button = copyButton(in: oldRow) {
+            let pasteboard = NSPasteboard(name: NSPasteboard.Name("eu.exelban.Stats.ADBPanelTests.\(UUID().uuidString)"))
+            button.setValue(pasteboard, forKey: "pasteboard")
+            button.performClick(nil)
+            check(pasteboard.string(forType: .string) == "OLD-SN", "Historical rows must copy their own SN")
+            pasteboard.releaseGlobally()
+        } else {
+            check(false, "Historical row must retain the copy button")
+        }
+    }
+
+    private static func testHistoryPopoverEdgeSelection() {
+        let screen = NSRect(x: 0, y: 0, width: 1440, height: 900)
+        check(ADBHistoryPopoverController.preferredEdge(
+            rowFrame: NSRect(x: 100, y: 400, width: 408, height: 33), screenFrame: screen
+        ) == .maxX, "Use the right side when enough screen space is available")
+        check(ADBHistoryPopoverController.preferredEdge(
+            rowFrame: NSRect(x: 1_000, y: 400, width: 408, height: 33), screenFrame: screen
+        ) == .minX, "Use the left side when the right side cannot fit the submenu")
+        check(ADBHistoryPopoverController.preferredEdge(
+            rowFrame: NSRect(x: 550, y: 400, width: 340, height: 33), screenFrame: screen, contentWidth: 340
+        ) == .maxX, "When neither side has full clearance, choose the side with more space")
+    }
+
+    private static func testHistorySubmenu() {
+        let now = Date()
+        let records = (0..<12).map { index -> ADBConnectionRecord in
+            let connected = now.addingTimeInterval(-Double(index + 1) * 60)
+            return ADBConnectionRecord(connectedAt: connected,
+                                       disconnectedAt: index == 0 ? nil : connected.addingTimeInterval(30))
+        }
+        let history = ADBDeviceHistory(
+            serial: "HISTORY-SN", model: "History model", firstSeenAt: now.addingTimeInterval(-1_000),
+            lastActivityAt: now, records: records
+        )
+        let status = ADBStatusItem()
+        status.render(ADBMonitorState(isRunning: true, devices: [], error: nil, history: [history]))
+        guard let rows = Mirror(reflecting: status).children.first(where: { $0.label == "rows" })?.value as? NSStackView,
+              let popover = Mirror(reflecting: status).children.first(where: { $0.label == "popover" })?.value as? NSPopover,
+              let row = rows.arrangedSubviews.first else {
+            check(false, "History submenu test requires a rendered device row")
+            return
+        }
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 440, height: 200),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        let anchor = NSView(frame: NSRect(x: 20, y: 20, width: 100, height: 30))
+        window.contentView?.addSubview(anchor)
+        window.orderFrontRegardless()
+        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+        row.layoutSubtreeIfNeeded()
+
+        row.mouseEntered(with: NSEvent())
+        waitUntil(timeout: 2) { historyEventLabels().count == 10 }
+        check(historyEventLabels().count == 10, "Hover submenu must show at most ten connection records")
+        let labels = allWindowSubviews().compactMap { $0 as? NSTextField }
+        check(labels.contains { $0.stringValue == adbString("Connection history") }, "Submenu must show its history title")
+        check(labels.contains { $0.stringValue == "HISTORY-SN" }, "Submenu must identify the hovered device")
+        check(labels.contains { $0.identifier?.rawValue == "adb-history-event" && $0.stringValue.contains(adbString("Now")) },
+              "Active connection must render as connected until now")
+        check(popover.isShown, "Opening the history submenu must not close the main ADB popover")
+
+        row.mouseExited(with: NSEvent())
+        waitUntil(timeout: 2) { historyEventLabels().isEmpty }
+        let controller = Mirror(reflecting: status).children.first(where: { $0.label == "historyPopover" })?.value as? ADBHistoryPopoverController
+        check(historyEventLabels().isEmpty && controller?.isVisible == false,
+              "Leaving the row must dismiss the history submenu; visible=\(String(describing: controller?.isVisible))")
+        popover.performClose(nil)
+    }
+
+    private static func testHistoryPopoverHoverLifecycle() {
+        let now = Date()
+        let history = ADBDeviceHistory(
+            serial: "HOVER-SN", firstSeenAt: now, lastActivityAt: now,
+            records: [ADBConnectionRecord(connectedAt: now)]
+        )
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 300),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        let row = NSView(frame: NSRect(x: 20, y: 20, width: 200, height: 33))
+        window.contentView?.addSubview(row)
+        window.orderFrontRegardless()
+        let controller = ADBHistoryPopoverController()
+        controller.scheduleShow(history: history, relativeTo: row, delay: 0.02)
+        waitUntil(timeout: 1) { controller.isVisible }
+        check(controller.isVisible, "Hover delay must open the history popover")
+        controller.scheduleHide(delay: 0.2)
+        controller.cancelPendingHide()
+        waitUntil(timeout: 0.3) { false }
+        check(controller.isVisible, "Entering the submenu must cancel a pending close")
+        controller.scheduleHide(delay: 0.02)
+        waitUntil(timeout: 1) { !controller.isVisible }
+        check(!controller.isVisible, "Leaving both row and submenu must close the popover")
+        controller.hide()
+    }
+
+    private static func historyEventLabels() -> [NSTextField] {
+        allWindowSubviews().compactMap { $0 as? NSTextField }
+            .filter { label in
+                guard label.identifier?.rawValue == "adb-history-event" else { return false }
+                return label.window?.isVisible == true && !label.isHiddenOrHasHiddenAncestor
+            }
+    }
+
+    private static func allWindowSubviews() -> [NSView] {
+        NSApp.windows.flatMap { window in window.contentView.map { descendants($0) } ?? [] }
     }
 
     private static func testEachRowCopiesItsOwnSerial() {

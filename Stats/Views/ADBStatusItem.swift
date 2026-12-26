@@ -45,6 +45,7 @@ final class ADBStatusItem: NSObject {
     private static let maxVisibleRows = 8
 
     private let popover = NSPopover()
+    private let historyPopover = ADBHistoryPopoverController()
     private let panel = ADBPanelView()
     private let toast = ADBToast()
     private let rows = NSStackView()
@@ -55,6 +56,7 @@ final class ADBStatusItem: NSObject {
     private var monitor: ADBMonitor?
     private var closeWorkItem: DispatchWorkItem?
     private var renderedDevices: [ADBDevice]?
+    private var renderedHistory: [ADBDeviceHistory]?
     private var renderedError: ADBClientError?
     private var listHeightConstraint: NSLayoutConstraint?
     private lazy var idleIcon = NSImage(systemSymbolName: "cable.connector", accessibilityDescription: adbString("ADB monitoring"))
@@ -62,12 +64,14 @@ final class ADBStatusItem: NSObject {
 
     override init() {
         super.init()
+        self.historyPopover.onSubmenuEnter = { [weak self] in self?.cancelClose() }
+        self.historyPopover.onSubmenuExit = { [weak self] in self?.scheduleClose() }
         self.configurePanel()
     }
 
     func start() {
         guard self.monitor == nil else { return }
-        let monitor = ADBMonitor()
+        let monitor = ADBMonitor(executable: ADBEnvironment().locate(), historyStore: .shared)
         self.monitor = monitor
         monitor.onChange = { [weak self] state in
             guard let self = self, self.monitor === monitor else { return }
@@ -85,8 +89,10 @@ final class ADBStatusItem: NSObject {
         self.closeWorkItem?.cancel()
         self.closeWorkItem = nil
         self.popover.performClose(nil)
+        self.historyPopover.hide()
         self.toast.dismiss()
         self.renderedDevices = nil
+        self.renderedHistory = nil
         self.renderedError = nil
         self.errorLabel.isHidden = true
         self.errorLabel.stringValue = ""
@@ -226,27 +232,30 @@ final class ADBStatusItem: NSObject {
         self.popover.animates = false
     }
 
-    private func render(_ state: ADBMonitorState) {
+    func render(_ state: ADBMonitorState) {
         self.button?.title = " \(state.onlineCount)"
         self.button?.toolTip = "\(adbString("ADB devices")): \(state.onlineCount)"
         self.button?.image = state.devices.isEmpty ? self.idleIcon : self.activeIcon
         self.updateError(state.error)
         self.updateSize(state)
 
-        guard self.renderedDevices != state.devices else { return }
+        guard self.renderedHistory != state.history || self.renderedDevices != state.devices else { return }
+        self.renderedHistory = state.history
         self.renderedDevices = state.devices
+        self.historyPopover.hide()
         self.rows.arrangedSubviews.forEach { self.rows.removeArrangedSubview($0); $0.removeFromSuperview() }
-        if state.devices.isEmpty {
+        if state.history.isEmpty {
             self.rows.addArrangedSubview(self.emptyRow())
         } else {
-            for device in state.devices {
-                self.rows.addArrangedSubview(self.deviceRow(device))
+            let current = Dictionary(uniqueKeysWithValues: state.devices.map { ($0.serial, $0) })
+            for history in state.history {
+                self.rows.addArrangedSubview(self.historyRow(history, currentDevice: current[history.serial]))
             }
         }
     }
 
     private func updateSize(_ state: ADBMonitorState) {
-        let visibleRows = min(max(state.devices.count, 1), Self.maxVisibleRows)
+        let visibleRows = min(max(state.history.count, 1), Self.maxVisibleRows)
         let listHeight = CGFloat(visibleRows) * Self.rowHeight
         self.listHeightConstraint?.constant = listHeight
         let errorHeight = state.error == nil ? 0 : Self.errorHeight
@@ -274,42 +283,84 @@ final class ADBStatusItem: NSObject {
     }
 
     func deviceRow(_ device: ADBDevice) -> NSView {
+        self.makeDeviceRow(
+            serial: device.serial,
+            model: device.model ?? adbString("Unknown model"),
+            stateText: self.stateText(device),
+            stateColor: device.isOnline ? .systemGreen : .secondaryLabelColor,
+            isOnline: device.isOnline
+        )
+    }
+
+    private func historyRow(_ history: ADBDeviceHistory, currentDevice: ADBDevice?) -> NSView {
+        let stateText: String
+        let stateColor: NSColor
+        if let device = currentDevice {
+            stateText = self.stateText(device)
+            stateColor = device.isOnline ? .systemGreen : .secondaryLabelColor
+        } else {
+            stateText = adbString("Disconnected")
+            stateColor = .secondaryLabelColor
+        }
+        return self.makeDeviceRow(
+            serial: history.serial,
+            model: history.model ?? adbString("Unknown model"),
+            stateText: stateText,
+            stateColor: stateColor,
+            isOnline: currentDevice?.isOnline ?? false,
+            history: history
+        )
+    }
+
+    private func makeDeviceRow(serial serialText: String, model modelText: String,
+                               stateText stateText: String, stateColor: NSColor, isOnline: Bool,
+                               history: ADBDeviceHistory? = nil) -> NSView {
         let row = self.makeRow()
+        if let history {
+            row.onHoverChanged = { [weak self, weak row] hovered in
+                guard let self, let row else { return }
+                if hovered {
+                    self.historyPopover.scheduleShow(history: history, relativeTo: row)
+                } else {
+                    self.historyPopover.scheduleHide()
+                }
+            }
+        }
         let serial = ADBLabel()
-        serial.stringValue = device.serial
+        serial.stringValue = serialText
         serial.font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
         serial.textColor = .secondaryLabelColor
         serial.lineBreakMode = .byTruncatingTail
         serial.widthAnchor.constraint(equalToConstant: 142).isActive = true
 
-        let copy = ADBCopyButton(serial: device.serial)
+        let copy = ADBCopyButton(serial: serialText)
         copy.onCopy = { [weak self] in
             guard let self else { return }
             self.toast.show(adbString("Copied SN"), in: self.panel, bottomOffset: Self.footerHeight + 8)
         }
 
         let model = ADBLabel()
-        model.stringValue = device.model ?? adbString("Unknown model")
+        model.stringValue = modelText
         model.lineBreakMode = .byTruncatingTail
         model.setContentHuggingPriority(.defaultLow, for: .horizontal)
         model.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let state = ADBLabel()
-        state.stringValue = "\(device.isOnline ? "●" : "○") \(self.stateText(device))"
-        state.textColor = device.isOnline ? .systemGreen : .secondaryLabelColor
+        state.stringValue = "\(isOnline ? "●" : "○") \(stateText)"
+        state.textColor = stateColor
         state.lineBreakMode = .byTruncatingTail
         state.alignment = .right
         state.widthAnchor.constraint(equalToConstant: 104).isActive = true
 
-        let tooltip = "\(device.serial)\n\(device.model ?? adbString("Unknown model"))\n\(self.stateText(device))"
+        let tooltip = "\(serialText)\n\(modelText)\n\(stateText)"
         row.addArrangedSubview(serial)
         row.addArrangedSubview(copy)
         row.addArrangedSubview(model)
         row.addArrangedSubview(state)
         row.toolTip = tooltip
-        serial.toolTip = device.serial
-        model.toolTip = device.model ?? adbString("Unknown model")
-        state.toolTip = self.stateText(device)
+        serial.toolTip = serialText
+        model.toolTip = modelText
+        state.toolTip = stateText
         return row
     }
 
@@ -322,8 +373,8 @@ final class ADBStatusItem: NSObject {
         return row
     }
 
-    private func makeRow() -> NSStackView {
-        let row = NSStackView()
+    private func makeRow() -> ADBDeviceRowView {
+        let row = ADBDeviceRowView()
         row.orientation = .horizontal
         row.spacing = 10
         let separator = NSBox()
@@ -361,6 +412,7 @@ final class ADBStatusItem: NSObject {
         self.cancelClose()
         let work = DispatchWorkItem { [weak self] in
             guard let self = self, self.monitor != nil else { return }
+            self.historyPopover.hide()
             self.popover.performClose(nil)
         }
         self.closeWorkItem = work
@@ -377,6 +429,7 @@ final class ADBStatusItem: NSObject {
     }
 
     @objc private func openSettings() {
+        self.historyPopover.hide()
         self.popover.performClose(nil)
         NotificationCenter.default.post(name: .toggleSettings, object: nil, userInfo: ["module": "Settings"])
     }
@@ -384,6 +437,31 @@ final class ADBStatusItem: NSObject {
 
 private final class ADBDocumentView: NSView {
     override var isFlipped: Bool { true }
+}
+
+final class ADBDeviceRowView: NSStackView {
+    var onHoverChanged: ((Bool) -> Void)?
+    private var trackingArea: NSTrackingArea?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        self.updateTrackingAreas()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    public override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingArea = self.trackingArea { self.removeTrackingArea(trackingArea) }
+        let area = NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeAlways, .mouseEnteredAndExited], owner: self)
+        self.trackingArea = area
+        self.addTrackingArea(area)
+    }
+
+    @objc override func mouseEntered(with event: NSEvent) { self.onHoverChanged?(true) }
+    @objc override func mouseExited(with event: NSEvent) { self.onHoverChanged?(false) }
 }
 
 final class ADBCopyButton: NSButton {

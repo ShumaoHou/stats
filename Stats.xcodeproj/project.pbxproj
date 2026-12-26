@@ -10,6 +10,8 @@
 		D4B000000000000000000001 /* ADBClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B000000000000000000002 /* ADBClient.swift */; };
 		D4B000000000000000000003 /* ADBMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B000000000000000000004 /* ADBMonitor.swift */; };
 		D4B000000000000000000005 /* ADBStatusItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B000000000000000000006 /* ADBStatusItem.swift */; };
+		D4B000000000000000000013 /* ADBDeviceHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B000000000000000000014 /* ADBDeviceHistory.swift */; };
+		D4B000000000000000000015 /* ADBHistoryPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B000000000000000000016 /* ADBHistoryPanel.swift */; };
 		D4B000000000000000000008 /* ADB.strings in Resources */ = {isa = PBXBuildFile; fileRef = D4B000000000000000000009 /* ADB.strings */; };
 		4A05F9BD83C04F70BFFF7F37 /* Kit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 369463B2B7EA4AF0A895A9B6 /* Kit.swift */; };
 		FA0100022CE0000100000001 /* QuickActionItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0100012CE0000100000001 /* QuickActionItem.swift */; };
@@ -761,6 +763,8 @@
 		D4B000000000000000000002 /* ADBClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ADBClient.swift; sourceTree = "<group>"; };
 		D4B000000000000000000004 /* ADBMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ADBMonitor.swift; sourceTree = "<group>"; };
 		D4B000000000000000000006 /* ADBStatusItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ADBStatusItem.swift; sourceTree = "<group>"; };
+		D4B000000000000000000014 /* ADBDeviceHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ADBDeviceHistory.swift; sourceTree = "<group>"; };
+		D4B000000000000000000016 /* ADBHistoryPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ADBHistoryPanel.swift; sourceTree = "<group>"; };
 		D4B000000000000000000010 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/ADB.strings; sourceTree = "<group>"; };
 		D4B000000000000000000011 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = zh-Hans; path = zh-Hans.lproj/ADB.strings; sourceTree = "<group>"; };
 		D4B000000000000000000012 /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = zh-Hant; path = zh-Hant.lproj/ADB.strings; sourceTree = "<group>"; };
@@ -1121,6 +1125,7 @@
 				9AABEB79243FD26200668CB0 /* AppDelegate.swift */,
 				D4B000000000000000000002 /* ADBClient.swift */,
 				D4B000000000000000000004 /* ADBMonitor.swift */,
+				D4B000000000000000000014 /* ADBDeviceHistory.swift */,
 				9AD33AC524BCD3EE007E8820 /* helpers.swift */,
 			);
 			path = Stats;
@@ -1264,6 +1269,7 @@
 				9A045EB62594F8D100ED58F2 /* Dashboard.swift */,
 				9A81C74B24499C7000825D92 /* AppSettings.swift */,
 				D4B000000000000000000006 /* ADBStatusItem.swift */,
+				D4B000000000000000000016 /* ADBHistoryPanel.swift */,
 				9A9EA9442476D34500E3B883 /* Update.swift */,
 				9A83526E2889A03100791BAC /* Setup.swift */,
 				5C2016422D36D0EF0049C788 /* Support.swift */,
@@ -2280,7 +2286,9 @@
 				9A81C74D24499C7000825D92 /* AppSettings.swift in Sources */,
 				D4B000000000000000000001 /* ADBClient.swift in Sources */,
 				D4B000000000000000000003 /* ADBMonitor.swift in Sources */,
+				D4B000000000000000000013 /* ADBDeviceHistory.swift in Sources */,
 				D4B000000000000000000005 /* ADBStatusItem.swift in Sources */,
+				D4B000000000000000000015 /* ADBHistoryPanel.swift in Sources */,
 				5C21D80B296C7B81005BA16D /* CombinedView.swift in Sources */,
 				9A83526F2889A03100791BAC /* Setup.swift in Sources */,
 				9AD33AC624BCD3EE007E8820 /* helpers.swift in Sources */,

@@ -123,8 +123,16 @@ public struct ADBMonitorState: Equatable {
     public let isRunning: Bool
     public let devices: [ADBDevice]
     public let error: ADBClientError?
+    public let history: [ADBDeviceHistory]
 
     public var onlineCount: Int { devices.filter(\.isOnline).count }
+
+    public init(isRunning: Bool, devices: [ADBDevice], error: ADBClientError?, history: [ADBDeviceHistory] = []) {
+        self.isRunning = isRunning
+        self.devices = devices
+        self.error = error
+        self.history = history
+    }
 }
 
 // Call on the serial queue; cancellation is synchronous and iteration-safe.

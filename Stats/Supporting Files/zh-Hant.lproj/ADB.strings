@@ -8,6 +8,12 @@
 "Unauthorized" = "未授權";
 "Copy SN" = "複製 SN";
 "Copied SN" = "已複製 SN";
+"Disconnected" = "已離開";
+"Connection history" = "連線歷史";
+"No connection history" = "暫無連線歷史";
+"Connected" = "連線";
+"Left" = "離開";
+"Now" = "至今";
 "adb was not found. Add it to PATH or set ADB_PATH." = "找不到 adb，請將其加入 PATH 或設定 ADB_PATH。";
 "Refresh failed. Showing the last device list." = "重新整理失敗，仍顯示上次的裝置清單。";
 "Refresh timed out. Showing the last device list." = "重新整理逾時，仍顯示上次的裝置清單。";

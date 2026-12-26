@@ -11,7 +11,7 @@ task:
   test_script:
     - python3 Kit/scripts/run-quick-actions-tests.py
     - python3 Kit/scripts/run-adb-ui-tests.py
-    - swiftc Stats/ADBClient.swift Stats/ADBMonitor.swift Tests/ADBMonitorTests.swift -o /tmp/ADBMonitorTests
+    - swiftc Stats/ADBClient.swift Stats/ADBDeviceHistory.swift Stats/ADBMonitor.swift Tests/ADBHistoryTests.swift Tests/ADBMonitorTests.swift -o /tmp/ADBMonitorTests
     - /tmp/ADBMonitorTests
 
   build_script:
