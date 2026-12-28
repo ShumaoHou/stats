@@ -15,6 +15,7 @@ struct ADBPanelTests {
         testHistoryListRendering()
         testHistoryPopoverEdgeSelection()
         testHistorySubmenu()
+        testSingleConnectionHistorySubmenu()
         testHistoryPopoverHoverLifecycle()
         print("ADBPanel: \(checks - failures)/\(checks) checks passed (\(Bundle.main.preferredLocalizations.joined(separator: ",")))")
         exit(failures == 0 ? 0 : 1)
@@ -171,6 +172,13 @@ struct ADBPanelTests {
         check(labels.contains { $0.stringValue == "HISTORY-SN" }, "Submenu must identify the hovered device")
         check(labels.contains { $0.identifier?.rawValue == "adb-history-event" && $0.stringValue.contains(adbString("Now")) },
               "Active connection must render as connected until now")
+        let visibleEvents = historyEventLabels()
+        check(visibleEvents.allSatisfy { $0.frame.width > 0 && $0.frame.height > 0 },
+              "History event labels must have a visible layout frame: \(visibleEvents.map(\.frame))")
+        if let panel = visibleEvents.first?.superview {
+            check(visibleEvents.allSatisfy { panel.convert($0.frame, from: $0.superview).intersects(panel.bounds) },
+                  "History event labels must lie inside the submenu panel")
+        }
         check(popover.isShown, "Opening the history submenu must not close the main ADB popover")
 
         row.mouseExited(with: NSEvent())
@@ -179,6 +187,53 @@ struct ADBPanelTests {
         check(historyEventLabels().isEmpty && controller?.isVisible == false,
               "Leaving the row must dismiss the history submenu; visible=\(String(describing: controller?.isVisible))")
         popover.performClose(nil)
+    }
+
+    private static func testSingleConnectionHistorySubmenu() {
+        let now = Date()
+        let firstConnection = ADBDeviceHistory(
+            serial: "FIRST-SN", model: "First model", firstSeenAt: now, lastActivityAt: now,
+            records: [ADBConnectionRecord(connectedAt: now.addingTimeInterval(-30))]
+        )
+        let departed = ADBDeviceHistory(
+            serial: "LEFT-SN", model: "Left model", firstSeenAt: now, lastActivityAt: now,
+            records: [ADBConnectionRecord(connectedAt: now.addingTimeInterval(-120), disconnectedAt: now.addingTimeInterval(-60))]
+        )
+        let status = ADBStatusItem()
+        status.render(ADBMonitorState(isRunning: true, devices: [], error: nil, history: [firstConnection, departed]))
+        guard let rows = Mirror(reflecting: status).children.first(where: { $0.label == "rows" })?.value as? NSStackView,
+              let popover = Mirror(reflecting: status).children.first(where: { $0.label == "popover" })?.value as? NSPopover,
+              let row = rows.arrangedSubviews.first else {
+            check(false, "Single-connection submenu test requires a rendered row")
+            return
+        }
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 440, height: 200),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        let anchor = NSView(frame: NSRect(x: 20, y: 20, width: 100, height: 30))
+        window.contentView?.addSubview(anchor)
+        window.orderFrontRegardless()
+        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+        row.mouseEntered(with: NSEvent())
+        waitUntil(timeout: 2) { historyEventLabels().contains { $0.stringValue.contains(adbString("Now")) } }
+        let labels = historyEventLabels().map(\.stringValue)
+        check(labels.count == 1 && labels.first?.contains(adbString("Now")) == true && labels.first?.contains(":") == true,
+              "First connection must show its connection time until now: \(labels)")
+        check(labels.first?.contains(adbString("Left")) == false, "An active connection must not show a leave time")
+
+        row.mouseExited(with: NSEvent())
+        waitUntil(timeout: 2) { historyEventLabels().isEmpty }
+        let secondRow = rows.arrangedSubviews.dropFirst().first
+        secondRow?.mouseEntered(with: NSEvent())
+        waitUntil(timeout: 2) { historyEventLabels().contains { $0.stringValue.contains(adbString("Left")) } }
+        let departedLabels = historyEventLabels().map(\.stringValue)
+        check(departedLabels.count == 1 && departedLabels.first?.contains(adbString("Left")) == true && departedLabels.first?.contains(":") == true,
+              "Departed device must show its leave time: \(departedLabels)")
+        secondRow?.mouseExited(with: NSEvent())
+        waitUntil(timeout: 2) { historyEventLabels().isEmpty }
+        popover.performClose(nil)
+        status.stop()
     }
 
     private static func testHistoryPopoverHoverLifecycle() {

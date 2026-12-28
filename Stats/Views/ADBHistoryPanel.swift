@@ -73,10 +73,14 @@ private extension ADBHistoryPopoverController {
         self.popover.performClose(nil)
 
         let panel = ADBHistoryPanelView(history: history)
+        panel.translatesAutoresizingMaskIntoConstraints = true
+        let contentSize = NSSize(width: Self.preferredWidth, height: panel.preferredContentHeight)
+        panel.frame = NSRect(origin: .zero, size: contentSize)
         let controller = NSViewController()
         controller.view = panel
+        controller.preferredContentSize = contentSize
         self.popover.contentViewController = controller
-        self.popover.contentSize = NSSize(width: Self.preferredWidth, height: panel.preferredContentHeight)
+        self.popover.contentSize = contentSize
         panel.onEnter = { [weak self] in
             self?.cancelPendingHide()
             self?.onSubmenuEnter?()
@@ -108,9 +112,10 @@ private final class ADBHistoryPanelView: NSVisualEffectView {
     init(history: ADBDeviceHistory) {
         let records = Array(history.records.prefix(10))
         let listHeight = CGFloat(max(records.count, 1)) * 22
-        self.preferredContentHeight = 12 + 18 + 4 + 16 + 8 + listHeight + 12
+        let contentHeight = 12 + 18 + 4 + 16 + 8 + listHeight + 12
+        self.preferredContentHeight = contentHeight
         super.init(frame: NSRect(x: 0, y: 0, width: ADBHistoryPopoverController.preferredWidth,
-                                 height: self.preferredContentHeight))
+                                 height: contentHeight))
 
         self.material = .popover
         self.blendingMode = .behindWindow
@@ -134,24 +139,16 @@ private final class ADBHistoryPanelView: NSVisualEffectView {
         list.spacing = 0
         list.translatesAutoresizingMaskIntoConstraints = false
         if records.isEmpty {
-            let empty = self.eventLabel(adbString("No connection history"), active: false)
-            list.addArrangedSubview(empty)
+            list.addArrangedSubview(self.eventLabel(adbString("No connection history"), active: false))
         } else {
             for record in records {
                 list.addArrangedSubview(self.eventLabel(self.eventText(record), active: record.isActive))
             }
         }
 
-        let scroll = NSScrollView()
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.drawsBackground = false
-        scroll.borderType = .noBorder
-        scroll.documentView = list
-
         self.addSubview(title)
         self.addSubview(serial)
-        self.addSubview(scroll)
+        self.addSubview(list)
         NSLayoutConstraint.activate([
             title.leadingAnchor.constraint(equalTo: self.leadingAnchor, constant: 12),
             title.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -12),
@@ -159,14 +156,14 @@ private final class ADBHistoryPanelView: NSVisualEffectView {
             serial.leadingAnchor.constraint(equalTo: title.leadingAnchor),
             serial.trailingAnchor.constraint(equalTo: title.trailingAnchor),
             serial.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 2),
-            scroll.leadingAnchor.constraint(equalTo: title.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: title.trailingAnchor),
-            scroll.topAnchor.constraint(equalTo: serial.bottomAnchor, constant: 8),
-            scroll.bottomAnchor.constraint(equalTo: self.bottomAnchor, constant: -12),
-            list.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
-            list.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
-            list.topAnchor.constraint(equalTo: scroll.contentView.topAnchor)
+            list.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+            list.trailingAnchor.constraint(equalTo: title.trailingAnchor),
+            list.topAnchor.constraint(equalTo: serial.bottomAnchor, constant: 8),
+            list.bottomAnchor.constraint(lessThanOrEqualTo: self.bottomAnchor, constant: -12)
         ])
+        for view in list.arrangedSubviews {
+            view.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true
+        }
         self.setAccessibilityLabel(adbString("Connection history"))
         self.setAccessibilityHelp(history.serial)
     }
