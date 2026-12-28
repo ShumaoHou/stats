@@ -72,7 +72,19 @@ Build a local unsigned Release app with Xcode:
 xcodebuild -project Stats.xcodeproj -scheme Stats -configuration Release -derivedDataPath build -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
 ```
 
-GitHub Actions builds a universal (Apple Silicon + Intel) ad-hoc signed `Stats.dmg` on every push to `master`. The DMG is available as a workflow artifact. Push a tag matching the app marketing version (for example `v1.0`) to create or update a GitHub Release in `ShumaoHou/stats` and upload `Stats.dmg`; the in-app updater reads that repository's latest release. Ad-hoc signing does not notarize the app, so macOS may still show a Gatekeeper warning for a first manual install.
+Build a local universal ad-hoc signed DMG:
+```bash
+xcodebuild -project Stats.xcodeproj -scheme Stats -destination 'platform=macOS' -configuration Release archive \
+  -archivePath build/Stats.xcarchive ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
+  CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO CODE_SIGN_STYLE=Manual
+codesign --verify --deep --strict build/Stats.xcarchive/Products/Applications/Stats.app
+mkdir -p build/export
+cp -R build/Stats.xcarchive/Products/Applications/Stats.app build/export/Stats.app
+ln -s /Applications build/export/Applications
+hdiutil create -volname "Stats" -srcfolder build/export -ov -format UDZO build/Stats.dmg
+```
+
+Builds are produced locally and uploaded manually to a GitHub Release in `ShumaoHou/stats`; automatic GitHub Actions builds are disabled. The in-app updater reads the latest release. Ad-hoc signing does not notarize the app, so macOS may still show a Gatekeeper warning for a first manual install.
 
 Run the actual `ADBMonitorTests.swift` with the system Swift compiler (no app or device required):
 ```bash
