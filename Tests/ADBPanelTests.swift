@@ -253,7 +253,11 @@ struct ADBPanelTests {
             styleMask: .borderless, backing: .buffered, defer: false
         )
         window.contentView?.addSubview(row)
+        row.setFrameOrigin(.zero)
+        row.setFrameSize(NSSize(width: 408, height: 33))
         window.makeKeyAndOrderFront(nil)
+        window.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         row.needsLayout = true
         row.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
