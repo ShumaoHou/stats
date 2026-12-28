@@ -38,7 +38,7 @@ struct ADBPanelTests {
         let buttonIndex = stack.arrangedSubviews.firstIndex(of: button)
         check(serialIndex != nil && buttonIndex == serialIndex.map({ $0 + 1 }), "Copy button must be the arranged subview immediately after SN")
         check(button.frame.minX >= serial.frame.maxX && abs(button.frame.midY - serial.frame.midY) < 1,
-              "Copy button must sit to the right of SN on the same row")
+              "Copy button must sit to the right of SN on the same row; serial=\(serial.frame), button=\(button.frame)")
         if let model = descendants(row).compactMap({ $0 as? NSTextField }).first(where: { $0.stringValue == "Pixel" }) {
             check(button.frame.maxX <= model.frame.minX, "Copy button must not overlap the model label")
         }
@@ -253,8 +253,10 @@ struct ADBPanelTests {
             styleMask: .borderless, backing: .buffered, defer: false
         )
         window.contentView?.addSubview(row)
-        window.orderFrontRegardless()
+        window.makeKeyAndOrderFront(nil)
+        row.needsLayout = true
         row.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
         return row
     }
 
