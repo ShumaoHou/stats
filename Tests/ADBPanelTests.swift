@@ -17,6 +17,7 @@ struct ADBPanelTests {
         testHistorySubmenu()
         testSingleConnectionHistorySubmenu()
         testHistoryPopoverHoverLifecycle()
+        testRowStatusBackgroundColors()
         print("ADBPanel: \(checks - failures)/\(checks) checks passed (\(Bundle.main.preferredLocalizations.joined(separator: ",")))")
         exit(failures == 0 ? 0 : 1)
     }
@@ -261,6 +262,47 @@ struct ADBPanelTests {
         waitUntil(timeout: 1) { !controller.isVisible }
         check(!controller.isVisible, "Leaving both row and submenu must close the popover")
         controller.hide()
+    }
+
+    private static func testRowStatusBackgroundColors() {
+        let status = ADBStatusItem()
+        let online = ADBDevice(serial: "ONLINE-SN", state: .online, fallbackModel: "Online", resolvedModel: nil)
+        let offline = ADBDevice(serial: "OFFLINE-SN", state: .offline, fallbackModel: "Offline", resolvedModel: nil)
+        let onlineRow = mountedRow(status.deviceRow(online))
+        let offlineRow = mountedRow(status.deviceRow(offline))
+        guard let onlineColor = rowBackgroundColor(onlineRow), let offlineColor = rowBackgroundColor(offlineRow) else {
+            check(false, "Device rows must have a status background color")
+            return
+        }
+        check(onlineColor.greenComponent > onlineColor.redComponent && onlineColor.greenComponent > onlineColor.blueComponent &&
+              onlineColor.alphaComponent > 0.05 && onlineColor.alphaComponent < 0.5,
+              "Online device row must use a light green background; got \(onlineColor)")
+        check(abs(offlineColor.redComponent - offlineColor.greenComponent) < 0.05 &&
+              abs(offlineColor.greenComponent - offlineColor.blueComponent) < 0.05 &&
+              offlineColor.alphaComponent > 0.05 && offlineColor.alphaComponent < 0.5,
+              "Offline device row must use a light gray background; got \(offlineColor)")
+
+        let now = Date()
+        let departed = ADBDeviceHistory(
+            serial: "LEFT-SN", model: "Left", firstSeenAt: now.addingTimeInterval(-120),
+            lastActivityAt: now.addingTimeInterval(-60),
+            records: [ADBConnectionRecord(connectedAt: now.addingTimeInterval(-120), disconnectedAt: now.addingTimeInterval(-60))]
+        )
+        status.render(ADBMonitorState(isRunning: true, devices: [], error: nil, history: [departed]))
+        if let rows = Mirror(reflecting: status).children.first(where: { $0.label == "rows" })?.value as? NSStackView,
+           let historyRow = rows.arrangedSubviews.first,
+           let historyColor = rowBackgroundColor(historyRow) {
+            check(abs(historyColor.redComponent - historyColor.greenComponent) < 0.05 &&
+                  abs(historyColor.greenComponent - historyColor.blueComponent) < 0.05,
+                  "Disconnected history row must use a light gray background; got \(historyColor)")
+        } else {
+            check(false, "Disconnected history row must have a gray background")
+        }
+    }
+
+    private static func rowBackgroundColor(_ row: NSView) -> NSColor? {
+        guard let cg = row.layer?.backgroundColor, let color = NSColor(cgColor: cg)?.usingColorSpace(.sRGB) else { return nil }
+        return color
     }
 
     private static func historyEventLabels() -> [NSTextField] {

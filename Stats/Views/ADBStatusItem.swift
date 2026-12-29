@@ -316,6 +316,7 @@ final class ADBStatusItem: NSObject {
                                stateText stateText: String, stateColor: NSColor, isOnline: Bool,
                                history: ADBDeviceHistory? = nil) -> NSView {
         let row = self.makeRow()
+        row.setOnline(isOnline)
         if let history {
             row.onHoverChanged = { [weak self, weak row] hovered in
                 guard let self, let row else { return }
@@ -442,6 +443,8 @@ private final class ADBDocumentView: NSView {
 final class ADBDeviceRowView: NSStackView {
     var onHoverChanged: ((Bool) -> Void)?
     private var trackingArea: NSTrackingArea?
+    private var isOnlineStatus = false
+    private var hasStatusBackground = false
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -450,6 +453,40 @@ final class ADBDeviceRowView: NSStackView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    func setOnline(_ online: Bool) {
+        self.isOnlineStatus = online
+        self.hasStatusBackground = true
+        self.applyStatusBackground()
+    }
+
+    private func applyStatusBackground() {
+        self.wantsLayer = true
+        self.layer?.backgroundColor = Self.backgroundColor(isOnline: self.isOnlineStatus, isDark: self.isDarkAppearance).cgColor
+    }
+
+    private var isDarkAppearance: Bool {
+        switch self.effectiveAppearance.name {
+        case .darkAqua, .vibrantDark, .accessibilityHighContrastDarkAqua, .accessibilityHighContrastVibrantDark:
+            return true
+        default:
+            return false
+        }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        if self.hasStatusBackground {
+            self.applyStatusBackground()
+        }
+    }
+
+    static func backgroundColor(isOnline: Bool, isDark: Bool) -> NSColor {
+        if isOnline {
+            return NSColor.systemGreen.withAlphaComponent(isDark ? 0.22 : 0.14)
+        }
+        return NSColor.systemGray.withAlphaComponent(isDark ? 0.24 : 0.14)
     }
 
     public override func updateTrackingAreas() {
