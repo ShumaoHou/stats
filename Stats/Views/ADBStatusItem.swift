@@ -332,7 +332,8 @@ final class ADBStatusItem: NSObject {
         serial.font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
         serial.textColor = .secondaryLabelColor
         serial.lineBreakMode = .byTruncatingTail
-        serial.widthAnchor.constraint(equalToConstant: 142).isActive = true
+        serial.alignment = .left
+        serial.widthAnchor.constraint(equalToConstant: 122).isActive = true
 
         let copy = ADBCopyButton(serial: serialText)
         copy.onCopy = { [weak self] in
@@ -342,20 +343,23 @@ final class ADBStatusItem: NSObject {
 
         let model = ADBLabel()
         model.stringValue = modelText
+        model.font = NSFont.systemFont(ofSize: 11)
         model.lineBreakMode = .byTruncatingTail
+        model.alignment = .left
         model.setContentHuggingPriority(.defaultLow, for: .horizontal)
         model.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let state = ADBLabel()
         state.stringValue = "\(isOnline ? "●" : "○") \(stateText)"
+        state.font = NSFont.systemFont(ofSize: 11)
         state.textColor = stateColor
         state.lineBreakMode = .byTruncatingTail
         state.alignment = .right
-        state.widthAnchor.constraint(equalToConstant: 104).isActive = true
+        state.widthAnchor.constraint(equalToConstant: 92).isActive = true
 
         let tooltip = "\(serialText)\n\(modelText)\n\(stateText)"
-        row.addArrangedSubview(serial)
         row.addArrangedSubview(copy)
+        row.addArrangedSubview(serial)
         row.addArrangedSubview(model)
         row.addArrangedSubview(state)
         row.toolTip = tooltip
@@ -377,7 +381,9 @@ final class ADBStatusItem: NSObject {
     private func makeRow() -> ADBDeviceRowView {
         let row = ADBDeviceRowView()
         row.orientation = .horizontal
-        row.spacing = 10
+        row.distribution = .fill
+        row.alignment = .centerY
+        row.spacing = 8
         let separator = NSBox()
         separator.boxType = .separator
         separator.translatesAutoresizingMaskIntoConstraints = false

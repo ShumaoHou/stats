@@ -29,7 +29,7 @@ struct ADBPanelTests {
         let serial = descendants(row).compactMap { $0 as? NSTextField }.first { $0.stringValue == device.serial }
         let button = descendants(row).compactMap { $0 as? NSButton }.first { $0.accessibilityLabel() == adbString("Copy SN") }
         guard let serial, let button else {
-            check(false, "Device row must show SN with an accessible Copy SN button immediately to its right")
+            check(false, "Device row must show SN with an accessible Copy SN button to its left")
             return
         }
         guard let stack = row as? NSStackView else {
@@ -38,12 +38,36 @@ struct ADBPanelTests {
         }
         let serialIndex = stack.arrangedSubviews.firstIndex(of: serial)
         let buttonIndex = stack.arrangedSubviews.firstIndex(of: button)
-        check(serialIndex != nil && buttonIndex == serialIndex.map({ $0 + 1 }), "Copy button must be the arranged subview immediately after SN")
+        check(buttonIndex == 0 && serialIndex == 1, "Copy button must be the leftmost arranged subview with SN immediately after it")
         let buttonRect = button.alignmentRect(forFrame: button.frame)
-        check(buttonRect.minX >= serial.frame.maxX && abs(buttonRect.midY - serial.frame.midY) < 1,
-              "Copy button must sit to the right of SN on the same row; serial=\(serial.frame), button=\(buttonRect)")
-        if let model = descendants(row).compactMap({ $0 as? NSTextField }).first(where: { $0.stringValue == "Pixel" }) {
-            check(button.frame.maxX <= model.frame.minX, "Copy button must not overlap the model label")
+        check(buttonRect.maxX <= serial.frame.minX && abs(buttonRect.midY - serial.frame.midY) < 1,
+              "Copy button must sit to the left of SN on the same row; serial=\(serial.frame), button=\(buttonRect)")
+        let labels = descendants(row).compactMap { $0 as? NSTextField }
+        let model = labels.first { $0.stringValue == "Pixel" }
+        let state = labels.first { $0.stringValue.contains(adbString("Online")) }
+        if let model, let state {
+            check(serial.frame.maxX <= model.frame.minX && model.frame.maxX <= state.frame.minX,
+                  "Columns must not overlap: SN=\(serial.frame), model=\(model.frame), state=\(state.frame)")
+            check(model.frame.width >= 140, "Model column must be wide enough to show more of the model name; got \(model.frame.width)")
+            let stateRect = state.alignmentRect(forFrame: state.frame)
+            check(state.alignment == .right && abs(stateRect.maxX - row.bounds.maxX) < 1,
+                  "State must be right-aligned at the far right edge; state=\(stateRect), row=\(row.bounds)")
+        } else {
+            check(false, "Device row must show model and state labels")
+        }
+        let secondDevice = ADBDevice(serial: "172.23.160.98:5555", state: .online, fallbackModel: "Pixel", resolvedModel: nil)
+        let secondRow = mountedRow(status.deviceRow(secondDevice))
+        if let secondStack = secondRow as? NSStackView,
+           let secondButton = secondStack.arrangedSubviews.first as? NSButton,
+           let secondSerial = secondStack.arrangedSubviews.dropFirst().first as? NSTextField,
+           let secondState = descendants(secondRow).compactMap({ $0 as? NSTextField }).first(where: { $0.stringValue.contains(adbString("Online")) }),
+           let state {
+            check(abs(secondButton.frame.minX - button.frame.minX) < 1 &&
+                  abs(secondSerial.frame.minX - serial.frame.minX) < 1 &&
+                  abs(secondState.frame.minX - state.frame.minX) < 1,
+                  "Copy button, SN and state columns must align across rows with different SN lengths")
+        } else {
+            check(false, "Second device row must contain button, SN and state columns")
         }
         check(button.image != nil && button.toolTip?.contains(device.serial) == true,
               "Copy button must have an icon and a tooltip containing the exact SN")
