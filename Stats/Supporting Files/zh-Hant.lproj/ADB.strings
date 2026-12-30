@@ -14,6 +14,9 @@
 "Connected" = "連線";
 "Left" = "離開";
 "Now" = "至今";
+"Disconnect" = "中斷";
+"ADB disconnected" = "已中斷 ADB 連線";
+"Disconnect failed" = "中斷失敗";
 "adb was not found. Add it to PATH or set ADB_PATH." = "找不到 adb，請將其加入 PATH 或設定 ADB_PATH。";
 "Refresh failed. Showing the last device list." = "重新整理失敗，仍顯示上次的裝置清單。";
 "Refresh timed out. Showing the last device list." = "重新整理逾時，仍顯示上次的裝置清單。";

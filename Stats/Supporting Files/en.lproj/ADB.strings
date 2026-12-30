@@ -14,6 +14,9 @@
 "Connected" = "Connected";
 "Left" = "Left";
 "Now" = "Now";
+"Disconnect" = "Disconnect";
+"ADB disconnected" = "ADB disconnected";
+"Disconnect failed" = "Disconnect failed";
 "adb was not found. Add it to PATH or set ADB_PATH." = "adb was not found. Add it to PATH or set ADB_PATH.";
 "Refresh failed. Showing the last device list." = "Refresh failed. Showing the last device list.";
 "Refresh timed out. Showing the last device list." = "Refresh timed out. Showing the last device list.";

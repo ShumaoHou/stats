@@ -36,8 +36,8 @@ private final class ADBPanelView: NSVisualEffectView {
 }
 
 final class ADBStatusItem: NSObject {
-    private static let panelWidth: CGFloat = 440
-    private static let rowWidth: CGFloat = 408
+    private static let panelWidth: CGFloat = 480
+    private static let rowWidth: CGFloat = 448
     private static let headerHeight: CGFloat = 48
     private static let footerHeight: CGFloat = 52
     private static let errorHeight: CGFloat = 28
@@ -59,6 +59,7 @@ final class ADBStatusItem: NSObject {
     private var renderedHistory: [ADBDeviceHistory]?
     private var renderedError: ADBClientError?
     private var listHeightConstraint: NSLayoutConstraint?
+    var disconnectExecutor: (String, @escaping (Result<Void, Error>) -> Void) -> Void = ADBStatusItem.runDisconnect
     private lazy var idleIcon = NSImage(systemSymbolName: "cable.connector", accessibilityDescription: adbString("ADB monitoring"))
     private lazy var activeIcon = self.idleIcon?.withSymbolConfiguration(NSImage.SymbolConfiguration(paletteColors: [.systemGreen]))
 
@@ -333,7 +334,7 @@ final class ADBStatusItem: NSObject {
         serial.textColor = .secondaryLabelColor
         serial.lineBreakMode = .byTruncatingTail
         serial.alignment = .left
-        serial.widthAnchor.constraint(equalToConstant: 122).isActive = true
+        serial.widthAnchor.constraint(equalToConstant: 140).isActive = true
 
         let copy = ADBCopyButton(serial: serialText)
         copy.onCopy = { [weak self] in
@@ -357,10 +358,28 @@ final class ADBStatusItem: NSObject {
         state.alignment = .right
         state.widthAnchor.constraint(equalToConstant: 92).isActive = true
 
+        let disconnectView: NSView
+        if Self.isWirelessSerial(serialText) {
+            let button = ADBDisconnectButton(serial: serialText)
+            button.onDisconnect = { [weak self, weak button] in
+                self?.disconnect(serial: serialText, button: button)
+            }
+            disconnectView = button
+        } else {
+            let placeholder = NSView()
+            placeholder.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                placeholder.widthAnchor.constraint(equalToConstant: 22),
+                placeholder.heightAnchor.constraint(equalToConstant: 22)
+            ])
+            disconnectView = placeholder
+        }
+
         let tooltip = "\(serialText)\n\(modelText)\n\(stateText)"
         row.addArrangedSubview(copy)
         row.addArrangedSubview(serial)
         row.addArrangedSubview(model)
+        row.addArrangedSubview(disconnectView)
         row.addArrangedSubview(state)
         row.toolTip = tooltip
         serial.toolTip = serialText
@@ -405,6 +424,65 @@ final class ADBStatusItem: NSObject {
         case .offline: return adbString("Offline")
         case .unauthorized: return adbString("Unauthorized")
         case .other(let value): return value
+        }
+    }
+
+    static func isWirelessSerial(_ serial: String) -> Bool {
+        guard let colon = serial.lastIndex(of: ":") else { return false }
+        let port = serial[serial.index(after: colon)...]
+        return !port.isEmpty && port.allSatisfy(\.isNumber)
+    }
+
+    static func runDisconnect(serial: String, completion: @escaping (Result<Void, Error>) -> Void) {
+        guard let executable = ADBEnvironment().locate() else {
+            DispatchQueue.main.async {
+                completion(.failure(NSError(
+                    domain: "ADB", code: 1,
+                    userInfo: [NSLocalizedDescriptionKey: adbString("adb was not found. Add it to PATH or set ADB_PATH.")]
+                )))
+            }
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let task = Process()
+            task.executableURL = URL(fileURLWithPath: executable)
+            task.arguments = ["disconnect", serial]
+            let pipe = Pipe()
+            task.standardOutput = pipe
+            task.standardError = pipe
+            do {
+                try task.run()
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                task.waitUntilExit()
+                let output = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                DispatchQueue.main.async {
+                    if task.terminationStatus == 0 && !output.lowercased().contains("error:") {
+                        completion(.success(()))
+                    } else {
+                        completion(.failure(NSError(
+                            domain: "ADB", code: Int(task.terminationStatus),
+                            userInfo: [NSLocalizedDescriptionKey: output.isEmpty ? adbString("Disconnect failed") : output]
+                        )))
+                    }
+                }
+            } catch {
+                DispatchQueue.main.async { completion(.failure(error)) }
+            }
+        }
+    }
+
+    private func disconnect(serial: String, button: NSButton?) {
+        button?.isEnabled = false
+        self.disconnectExecutor(serial) { [weak self, weak button] result in
+            guard let self else { return }
+            button?.isEnabled = true
+            switch result {
+            case .success:
+                self.toast.show(adbString("ADB disconnected"), in: self.panel, bottomOffset: Self.footerHeight + 8)
+                self.monitor?.refresh()
+            case .failure:
+                self.toast.show(adbString("Disconnect failed"), in: self.panel, bottomOffset: Self.footerHeight + 8)
+            }
         }
     }
 
@@ -543,6 +621,40 @@ final class ADBCopyButton: NSButton {
         if self.pasteboard.setString(self.serial, forType: .string) {
             self.onCopy?()
         }
+    }
+}
+
+final class ADBDisconnectButton: NSButton {
+    var onDisconnect: (() -> Void)?
+    private let serial: String
+
+    init(serial: String) {
+        self.serial = serial
+        super.init(frame: NSRect(x: 0, y: 0, width: 22, height: 22))
+
+        self.title = ""
+        self.image = NSImage(systemSymbolName: "wifi.slash", accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 11, weight: .regular))
+        self.imagePosition = .imageOnly
+        self.bezelStyle = .rounded
+        self.controlSize = .small
+        self.toolTip = "\(adbString("Disconnect")): \(serial)"
+        self.setAccessibilityLabel(adbString("Disconnect"))
+        self.setAccessibilityHelp("\(adbString("Disconnect")): \(serial)")
+        self.target = self
+        self.action = #selector(self.disconnectClicked)
+        NSLayoutConstraint.activate([
+            self.widthAnchor.constraint(equalToConstant: 22),
+            self.heightAnchor.constraint(equalToConstant: 22)
+        ])
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    @objc private func disconnectClicked() {
+        self.onDisconnect?()
     }
 }
 

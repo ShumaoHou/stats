@@ -18,6 +18,7 @@ struct ADBPanelTests {
         testSingleConnectionHistorySubmenu()
         testHistoryPopoverHoverLifecycle()
         testRowStatusBackgroundColors()
+        testWirelessDisconnectButton()
         print("ADBPanel: \(checks - failures)/\(checks) checks passed (\(Bundle.main.preferredLocalizations.joined(separator: ",")))")
         exit(failures == 0 ? 0 : 1)
     }
@@ -288,6 +289,66 @@ struct ADBPanelTests {
         controller.hide()
     }
 
+    private static func testWirelessDisconnectButton() {
+        let status = ADBStatusItem()
+        let wireless = ADBDevice(serial: "172.23.160.98:5555", state: .online, fallbackModel: "msmnile_au_for_arm64", resolvedModel: nil)
+        let usb = ADBDevice(serial: "15ax08tq6n5buho2", state: .online, fallbackModel: "H300", resolvedModel: nil)
+        let wirelessRow = mountedRow(status.deviceRow(wireless))
+        let usbRow = mountedRow(status.deviceRow(usb))
+        let disconnectButton = descendants(wirelessRow).compactMap { $0 as? NSButton }
+            .first { $0.accessibilityLabel() == adbString("Disconnect") }
+        check(disconnectButton != nil, "Wireless ADB device row must show a Disconnect button")
+        check(descendants(usbRow).compactMap { $0 as? NSButton }
+            .first { $0.accessibilityLabel() == adbString("Disconnect") } == nil,
+              "USB device row must not show a Disconnect button")
+        let wirelessLabels = descendants(wirelessRow).compactMap { $0 as? NSTextField }
+        let serial = wirelessLabels.first { $0.stringValue == wireless.serial }
+        let state = wirelessLabels.first { $0.stringValue.contains(adbString("Online")) }
+        if let serial, let state, let button = disconnectButton {
+            let serialRect = serial.alignmentRect(forFrame: serial.frame)
+            let buttonRect = button.alignmentRect(forFrame: button.frame)
+            let stateRect = state.alignmentRect(forFrame: state.frame)
+            let textWidth = (wireless.serial as NSString).size(withAttributes: [.font: serial.font!]).width
+            check(serialRect.width >= textWidth, "IP:port SN must be fully visible; width \(serialRect.width) < \(textWidth)")
+            check(buttonRect.minX >= serialRect.maxX && buttonRect.maxX <= stateRect.minX,
+                  "Disconnect button must sit between SN/model and state; serial=\(serialRect), button=\(buttonRect), state=\(stateRect)")
+            check(state.alignment == .right && abs(stateRect.maxX - wirelessRow.bounds.maxX) < 1,
+                  "State must remain at the far right; state=\(stateRect), row=\(wirelessRow.bounds)")
+            check(button.toolTip?.contains(wireless.serial) == true, "Disconnect button tooltip must include the wireless serial")
+        } else {
+            check(false, "Wireless row must contain SN, state and disconnect button")
+        }
+
+        var disconnectedSerial: String?
+        status.disconnectExecutor = { serial, completion in
+            disconnectedSerial = serial
+            completion(.success(()))
+        }
+        disconnectButton?.performClick(nil)
+        check(disconnectedSerial == wireless.serial, "Disconnect must target the row's wireless serial")
+        guard let panel = Mirror(reflecting: status).children.first(where: { $0.label == "panel" })?.value as? NSView else {
+            check(false, "ADB status item must expose its panel to the disconnect toast presenter")
+            return
+        }
+        check(descendants(panel).contains { $0 is NSTextField && ($0 as? NSTextField)?.stringValue == adbString("ADB disconnected") },
+              "Successful disconnect must show a localized toast")
+
+        let failingStatus = ADBStatusItem()
+        let failingRow = mountedRow(failingStatus.deviceRow(wireless))
+        let failingButton = descendants(failingRow).compactMap { $0 as? NSButton }
+            .first { $0.accessibilityLabel() == adbString("Disconnect") }
+        failingStatus.disconnectExecutor = { _, completion in
+            completion(.failure(NSError(domain: "ADB", code: 1, userInfo: nil)))
+        }
+        failingButton?.performClick(nil)
+        if let failingPanel = Mirror(reflecting: failingStatus).children.first(where: { $0.label == "panel" })?.value as? NSView {
+            check(descendants(failingPanel).contains { $0 is NSTextField && ($0 as? NSTextField)?.stringValue == adbString("Disconnect failed") },
+                  "Failed disconnect must show a localized failure toast")
+        } else {
+            check(false, "ADB status item must expose its panel to the failure toast presenter")
+        }
+    }
+
     private static func testRowStatusBackgroundColors() {
         let status = ADBStatusItem()
         let online = ADBDevice(serial: "ONLINE-SN", state: .online, fallbackModel: "Online", resolvedModel: nil)
@@ -376,7 +437,7 @@ struct ADBPanelTests {
         )
         window.contentView?.addSubview(row)
         row.setFrameOrigin(.zero)
-        row.setFrameSize(NSSize(width: 408, height: 33))
+        row.setFrameSize(NSSize(width: 448, height: 33))
         window.makeKeyAndOrderFront(nil)
         window.layoutIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
